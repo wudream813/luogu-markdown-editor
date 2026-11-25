@@ -28,6 +28,13 @@
     ? String(s).replace(/\{(\w+)\}/g, (m, k) => (Object.prototype.hasOwnProperty.call(v, k) ? v[k] : m))
     : s));
 
+  // A display equation can complete the preceding sentence, even across blank lines.
+  function followedByDisplayMath(lines, index) {
+    let next = index + 1;
+    while (next < lines.length && !lines[next].trim()) next++;
+    return next < lines.length && /^\$\$/.test(lines[next].trim());
+  }
+
   // Common algorithm names and English acronyms that should NOT be in LaTeX
   const NON_MATH_LATEX_REGEX = /\$(DFS|BFS|Dijkstra|DP|SPFA|Kruskal|Prim|Trie|AC|WA|TLE|MLE|RE|CE|UKE|PC|C\+\+|Python|Java|Pascal|Tarjan|Floyd|Ford|Bellman|LCT|ST|SAM|ACAM)\$/gi;
 
@@ -511,7 +518,7 @@
           const lastLine = para.lines[para.lines.length - 1].trim();
           para = null;
 
-          if (!lastLine) return;
+          if (!lastLine || followedByDisplayMath(lines, lastIdx)) return;
           // Setext heading underline (=== / ---) means the run was a heading.
           if (/^(=+|-+)$/.test(lastLine)) return;
           // Structural or non-prose endings.
@@ -796,7 +803,7 @@
           && !/^\$\$/.test(nextTrim);
 
         const trimmedLine = line.trim();
-        if (!paragraphContinues && trimmedLine && !/^[#\*\+\-\|:>`\d\.\s]/.test(trimmedLine)) {
+        if (!paragraphContinues && !followedByDisplayMath(lines, i) && trimmedLine && !/^[#\*\+\-\|:>`\d\.\s]/.test(trimmedLine)) {
           // A standalone block-level element — a display equation ($$...$$), an image/video,
           // or a link on its own line — is not a prose sentence, so never append a sentence
           // period here. These are tokenized into LUOGUTOKEN...END during formatting.

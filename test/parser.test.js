@@ -980,3 +980,18 @@ test('formatSpacing keeps escaped braces inside math instead of leaking a token'
   const prose = '这是 \\* 星号和 \\_ 下划线。';
   assert.doesNotMatch(linter.formatSpacing(prose), /LUOGUTOKEN/);
 });
+
+test('display math does not trigger a period on the preceding paragraph', () => {
+  for (const src of [
+    '那么，有\n\n$$\nx=1\n$$',
+    '即\n$$x=1$$',
+    '所以，当\n\n\n$$\nx=1\n$$\n\n的时候，成立。',
+    '已经结束。\n\n$$\nx=1\n$$'
+  ]) {
+    assert.equal(linter.formatSpacing(src), src);
+    assert.equal(linter.formatSpacing(linter.formatSpacing(src)), src);
+    assert.ok(!linter.lint(src).issues.some(i => i.rule === 'missing-end-period' && i.line === 1));
+  }
+  assert.equal(linter.formatSpacing('普通句子\n\n另一段。'), '普通句子。\n\n另一段。');
+  assert.ok(linter.lint('普通句子\n\n另一段。').issues.some(i => i.rule === 'missing-end-period' && i.line === 1));
+});
