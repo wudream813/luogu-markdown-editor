@@ -305,7 +305,17 @@
       this._justDragged = false;  // 拖动刚结束，接下来的 click 不算点击
       this._ghost = null;
       this._webPersistTimer = null;
+      this._webPersistPending = false;
+      this._writeChains = new WeakMap(); // per-document serialization for file writes
       this.nativeDrop = false;    // 桌面版是否已接上 OS 原生拖放（见 _bindNativeDrop）
+      this._unloadGuardBound = false;
+      this._allowWindowClose = false;
+      this._windowClosePrompt = null;
+      this._boundWindow = null;
+      this._windowCloseUnlisten = null;
+      this._openFilesInvoke = null;
+      this._openFilesDrain = null;
+      this._openFilesAgain = false;
       this.enabled = false;       // mount() 成功之后才为真
     }
 
@@ -434,6 +444,9 @@
 
       this.enabled = true;
       this._bindNativeDrop();
+      this._bindUnloadGuard();
+      this._bindOpenedFiles();
+      this._bindCloseGuard();
       this.render();
       return true;
     }
@@ -455,6 +468,7 @@
     _scheduleWebPersist() {
       clearTimeout(this._webPersistTimer);
       if (this.isDesktop || !this.webAutosave) return;
+      this._webPersistPending = true;
       this._webPersistTimer = setTimeout(() => this._persistWebDocs(), this.autosaveInterval);
     }
 
@@ -471,8 +485,57 @@
         const text = JSON.stringify(payload);
         // 太大就放弃：宁可记不住，也不要在人家打字的时候抛配额异常。
         if (text.length > WEB_DOCS_MAX) return;
-        global.localStorage && global.localStorage.setItem(WEB_DOCS_KEY, text);
+        if (!global.localStorage) return;
+        global.localStorage.setItem(WEB_DOCS_KEY, text);
+        // Only a completed write clears the pending marker used by the unload
+        // guard. A size skip or quota failure must leave it set and keep warning.
+        this._webPersistPending = false;
       } catch (e) { /* 记不住不影响使用 */ }
+    }
+
+    /** The live buffer of the active tab, or the stored content of a background one. */
+    _docContent(d) {
+      if (!d) return '';
+      return this.docs[this.active] === d ? this.editor.getContent() : d.content;
+    }
+
+    /** True when one tab has edits that are not backed by a file. */
+    _docHasChanges(d) {
+      if (!d) return false;
+      return d.dirty || this._docContent(d) !== d.content;
+    }
+
+    /** True when at least one tab has edits that are not backed by a file. */
+    hasUnsavedChanges() {
+      if (!this.enabled) return false;
+      return this.docs.some((d) => this._docHasChanges(d));
+    }
+
+    _shouldWarnOnUnload() {
+      if (!this.hasUnsavedChanges()) return false;
+      // In the browser the tab snapshot is the persistence mechanism. When it
+      // is enabled and the latest snapshot was written, a refresh loses nothing.
+      // If storage is off, full, or the debounce timer is still pending, warn.
+      if (!this.isDesktop && this.webAutosave && !this._webPersistPending) return false;
+      return true;
+    }
+
+    _handleBeforeUnload(event) {
+      if (this._allowWindowClose || !this.enabled) return;
+      if (!this.hasUnsavedChanges()) return;
+      // localStorage writes are synchronous, so the web build can make one last
+      // attempt to capture pending tab content before asking the browser to warn.
+      if (!this.isDesktop && this.webAutosave) this._persistWebDocs();
+      if (!this._shouldWarnOnUnload()) return;
+      if (event && typeof event.preventDefault === 'function') event.preventDefault();
+      // Chromium/WebView2 still require this legacy property to show the prompt.
+      if (event) event.returnValue = '';
+    }
+
+    _bindUnloadGuard() {
+      if (this._unloadGuardBound || !global.addEventListener) return;
+      this._unloadGuardBound = true;
+      global.addEventListener('beforeunload', (event) => this._handleBeforeUnload(event));
     }
 
     // Toolbar/modal insertions and undo set textarea.value without a native input
@@ -529,6 +592,21 @@
     }
 
     /**
+     * One ordered write queue per document. Autosave and an explicit save can
+     * overlap; without this, the older snapshot could finish last and win.
+     */
+    _queueWrite(d, path, content) {
+      const previous = this._writeChains.get(d) || Promise.resolve();
+      const task = previous
+        .catch(() => {})
+        .then(() => this.fs.writeTextFile(path, content));
+      this._writeChains.set(d, task);
+      return task.finally(() => {
+        if (this._writeChains.get(d) === task) this._writeChains.delete(d);
+      });
+    }
+
+    /**
      * 把有路径且已修改的文档写回磁盘。
      *
      * 刻意不在这里做格式化：内容正在被编辑，替换文本会让光标跳走。格式化只发生在
@@ -541,14 +619,24 @@
       if (!targets.length) return 0;
       let saved = 0;
       for (const d of targets) {
+        const path = d.path;
+        const content = d.content;
         try {
-          await this.fs.writeTextFile(d.path, d.content);
+          await this._queueWrite(d, path, content);
         } catch (e) {
-          this._setSaveStatus(T('⚠ 自动保存失败：{a}', { a: baseName(d.path) }));
-          this._toast(T('自动保存失败（{a}）：{b}', { a: baseName(d.path), b: e && e.message ? e.message : e }), 'error');
+          this._setSaveStatus(T('⚠ 自动保存失败：{a}', { a: baseName(path) }));
+          this._toast(T('自动保存失败（{a}）：{b}', { a: baseName(path), b: e && e.message ? e.message : e }), 'error');
           return saved;
         }
-        d.dirty = false;
+        // The user may have typed while this write was in flight. Only clear
+        // the dirty flag if this exact snapshot is still the live content; newer
+        // edits must keep the tab marked unsaved (and their timer will write them).
+        if (d.path === path && this._docContent(d) === content) {
+          d.dirty = false;
+        } else {
+          d.dirty = true;
+          this._scheduleAutoSave();
+        }
         saved += 1;
       }
       const now = new Date();
@@ -721,10 +809,91 @@
       });
     }
 
+    // ---- application close guard (desktop) ------------------------------------
+
+    _currentTauriWindow(t) {
+      if (!t) return null;
+      const getters = [
+        () => t.window && typeof t.window.getCurrentWindow === 'function'
+          && t.window.getCurrentWindow(),
+        () => t.webviewWindow && typeof t.webviewWindow.getCurrentWebviewWindow === 'function'
+          && t.webviewWindow.getCurrentWebviewWindow(),
+      ];
+      for (const getWindow of getters) {
+        try {
+          const win = getWindow();
+          if (win && typeof win.onCloseRequested === 'function') return win;
+        } catch (e) { /* try the next API shape */ }
+      }
+      return null;
+    }
+
+    /**
+     * Ask about every unsaved tab before the whole window closes. Reuses the
+     * same save / discard / cancel dialog as closing one tab — silently closing
+     * with background dirty tabs was the original data-loss path.
+     */
+    async _confirmCloseAll() {
+      for (let i = 0; i < this.docs.length; i += 1) {
+        const d = this.docs[i];
+        if (!this._docHasChanges(d)) continue;
+        const choice = await this._askUnsaved(d.name);
+        if (choice === 'cancel') return false;
+        if (choice === 'save') {
+          const ok = await this.saveIndex(i);
+          if (!ok) return false;
+          if (this._docHasChanges(d)) return false;
+        }
+      }
+      return true;
+    }
+
+    async _handleWindowCloseRequested(event, win) {
+      if (this._allowWindowClose) return;
+      if (!this.hasUnsavedChanges()) return;
+      if (event && typeof event.preventDefault === 'function') event.preventDefault();
+      if (this._windowClosePrompt) return;
+      const prompt = this._confirmCloseAll();
+      this._windowClosePrompt = prompt;
+      let canClose = false;
+      try {
+        canClose = await prompt;
+      } finally {
+        this._windowClosePrompt = null;
+      }
+      if (!canClose) return;
+      // The CloseRequested event was already prevented, so this handler must
+      // finish closing itself. `destroy()` avoids asking the user a second time.
+      this._allowWindowClose = true;
+      try {
+        if (win && typeof win.destroy === 'function') await win.destroy();
+        else if (win && typeof win.close === 'function') await win.close();
+        else this._allowWindowClose = false;
+      } catch (e) {
+        // Permission or platform failure: stay open rather than risk dropping work.
+        this._allowWindowClose = false;
+      }
+    }
+
+    _bindCloseGuard() {
+      if (!this.isDesktop || this._boundWindow) return;
+      const win = this._currentTauriWindow(global.__TAURI__);
+      if (!win || typeof win.onCloseRequested !== 'function') return;
+      this._boundWindow = win;
+      Promise.resolve()
+        .then(() => win.onCloseRequested((event) => this._handleWindowCloseRequested(event, win)))
+        .then((un) => {
+          if (typeof un === 'function') this._windowCloseUnlisten = un;
+        })
+        .catch(() => {
+          if (this._boundWindow === win) this._boundWindow = null;
+        });
+    }
+
     async closeTab(i) {
       const d = this.docs[i];
       if (!d) return;
-      if (d.dirty) {
+      if (this._docHasChanges(d)) {
         const choice = await this._askUnsaved(d.name);
         if (choice === 'cancel') return;
         if (choice === 'save') {
@@ -732,6 +901,9 @@
           // 保存失败、或用户在"另存为"里点了取消：那就别关，别把改动带走。
           if (!ok) return;
           if (this.docs.indexOf(d) !== i) i = this.docs.indexOf(d);
+          // 保存期间又出现了新修改：saveIndex() 已保留 dirty 并提示，现在关掉
+          // 标签页仍然会丢这些新内容。让它保持打开，等用户再次保存。
+          if (this._docHasChanges(d)) return;
         }
       }
       const closedActive = this.docs[this.active] === d;
@@ -799,6 +971,7 @@
     async _saveThroughEditor(i, d) {
       if (i !== this.active) { this._toast(T('请先切换到该标签页再保存'), 'info'); return false; }
       const editor = this.editor;
+      const before = editor.getContent();
       const own = editor.workspace;
       editor.workspace = null;
       let saved = false;
@@ -811,8 +984,15 @@
       // a successful save: closeTab() relies on this return value to decide
       // whether it is safe to drop the document.
       if (saved !== true) return false;
-      d.content = editor.getContent();
-      d.dirty = false;
+      // The picker/file write may have yielded long enough for more typing or a
+      // tab switch. `editor.getContent()` can now belong to a different tab, so
+      // only read it while this document is still the active one.
+      const after = i === this.active ? editor.getContent() : d.content;
+      d.content = after;
+      d.dirty = after !== before;
+      if (d.dirty) {
+        this._toast(T('保存期间文档又发生了变化，请再次保存「{a}」', { a: d.name }), 'info');
+      }
       this.renderTabs();
       return true;
     }
@@ -825,6 +1005,7 @@
       if (i === this.active) d.content = this.editor.getContent();
 
       let path = d.path;
+      const wasUntitled = !path;
       if (!path) {
         // 网页版没有可写的磁盘：交给编辑器自己处理——有 File System Access 句柄
         // 就写回原文件，没有就是下载一份副本。两条路都是它本来就有的行为。
@@ -836,40 +1017,69 @@
         if (!path) return false;   // 用户在另存为里取消了：当作没保存
       }
 
-      let content = d.content;
+      // The Save As dialog can be open long enough for the buffer to change.
+      // Snapshot after it closes, and keep that exact snapshot for the comparison
+      // after the asynchronous write completes.
+      if (i === this.active) d.content = this.editor.getContent();
+      const snapshot = d.content;
+      let content = snapshot;
       let formatted = false;
-      if (this.formatOnSave && this.editor.linter && this.editor.linter.formatSpacing) {
+      // Formatting is a Luogu Markdown feature. Running it on arbitrary text
+      // (e.g. a .cpp file opened from the tree) would append Chinese periods to
+      // source lines and rewrite operators — "save" must not corrupt them.
+      if (this.formatOnSave && classifyFile(baseName(path)) === 'markdown'
+          && this.editor.linter && this.editor.linter.formatSpacing) {
         const fixed = this.editor.linter.formatSpacing(content);
         if (fixed !== content) { content = fixed; formatted = true; }
       }
 
       try {
-        await this.fs.writeTextFile(path, content);
+        await this._queueWrite(d, path, content);
       } catch (e) {
         this._toast(T('保存失败：{a}', { a: e && e.message ? e.message : e }), 'error');
         return false;
       }
 
-      const isNew = d.path !== path;
-      d.path = path;
-      d.name = baseName(path);
-      d.content = content;
-      d.dirty = false;
-      // 排版改动了内容，编辑区得跟着变，否则界面显示的和文件里存的不是一回事。
-      // pushHistory = true：格式化是内容变更，用户应当能撤销它。
-      if (i === this.active && formatted) this.editor.setContent(content, true);
+      const stillActive = i === this.active;
+      const current = stillActive ? this.editor.getContent() : d.content;
+      const contentUnchanged = current === snapshot;
+      // A rename/move while the write was in flight must win over the path we
+      // captured at the start; otherwise the tab would snap back to the old name.
+      const pathUnchanged = wasUntitled || d.path === path;
+      const isNew = wasUntitled;
+
+      if (pathUnchanged) {
+        d.path = path;
+        d.name = baseName(path);
+      }
+      if (contentUnchanged && pathUnchanged) {
+        d.content = content;
+        d.dirty = false;
+        // 排版改动了内容，编辑区得跟着变，否则界面显示的和文件里存的不是一回事。
+        // pushHistory = true：格式化是内容变更，用户应当能撤销它。
+        if (stillActive && formatted) this.editor.setContent(content, true);
+      } else {
+        // New edits (or a rename) arrived while writing. Keep the dirty mark;
+        // the newer buffer must be saved again before this tab can be closed.
+        d.content = current;
+        d.dirty = true;
+      }
       this.editor.docName = this.docs[this.active] ? this.docs[this.active].name : d.name;
-      this._pushRecent(path);
+      if (pathUnchanged) this._pushRecent(path);
       // A brand-new file has to appear in the tree it was saved into.
-      if (isNew && this.rootPath && isInside(path, this.rootPath)) {
+      if (isNew && pathUnchanged && this.rootPath && isInside(path, this.rootPath)) {
         this._invalidate(parentOf(path));
         this.treeState[parentOf(path)] = true;
         this.selection = new Set([path]);
         this._revealTarget = path;
       }
       this.render();
-      this._toast(formatted ? T('已按洛谷规范排版后保存「{a}」', { a: d.name }) : T('已保存到「{a}」', { a: d.name }), 'success');
-      this._setSaveStatus(T('已保存到文件 {a}', { a: d.name }));
+      if (d.dirty) {
+        this._toast(T('保存期间文档又发生了变化，请再次保存「{a}」', { a: d.name }), 'info');
+      } else {
+        this._toast(formatted ? T('已按洛谷规范排版后保存「{a}」', { a: d.name }) : T('已保存到「{a}」', { a: d.name }), 'success');
+        this._setSaveStatus(T('已保存到文件 {a}', { a: d.name }));
+      }
       return true;
     }
 
@@ -2167,6 +2377,74 @@
     _showDropHint(on) {
       const hint = document.getElementById('wsDropHint');
       if (hint) hint.hidden = !on;
+    }
+
+    // ---- files opened by the OS / CLI ------------------------------------------
+
+    /**
+     * Rust queues paths delivered through the file association / "Open with" path
+     * and emits `luogu-open-files` after queueing them. The queue is drained at
+     * startup (the emit may happen before this listener exists) and on every
+     * notification. Rust grants the fs scope before queueing.
+     */
+    _bindOpenedFiles() {
+      if (!this.isDesktop) return;
+      const t = global.__TAURI__;
+      if (!t) return;
+      const invoke = t.core && typeof t.core.invoke === 'function'
+        ? t.core.invoke.bind(t.core)
+        : (typeof t.invoke === 'function' ? t.invoke.bind(t) : null);
+      if (!invoke) return;
+      this._openFilesInvoke = invoke;
+      // Register the listener BEFORE the first drain. Otherwise a file opened
+      // between an empty drain and listener activation would be queued with no
+      // event left to wake the UI. Events fired during registration stay in the
+      // Rust queue and are picked up by the drain that follows.
+      let listening = Promise.resolve();
+      if (t.event && typeof t.event.listen === 'function') {
+        try {
+          listening = Promise.resolve(
+            t.event.listen('luogu-open-files', () => this._drainOpenedFiles()),
+          ).catch(() => {});
+        } catch (e) { /* the initial drain below still picks up queued paths */ }
+      }
+      listening.then(() => this._drainOpenedFiles()).catch(() => {});
+    }
+
+    _drainOpenedFiles() {
+      if (!this.enabled || !this._openFilesInvoke) return Promise.resolve();
+      if (this._openFilesDrain) {
+        this._openFilesAgain = true;
+        return this._openFilesDrain;
+      }
+      const invoke = this._openFilesInvoke;
+      const run = (async () => {
+        do {
+          this._openFilesAgain = false;
+          let paths;
+          try {
+            paths = await invoke('take_opened_files');
+          } catch (e) {
+            break;
+          }
+          const list = Array.isArray(paths)
+            ? paths.filter((p) => typeof p === 'string' && p)
+            : [];
+          if (list.length) await this._openDroppedPaths(list);
+        } while (this._openFilesAgain);
+      })().catch((e) => {
+        this._toast(T('打开文件失败：{a}', { a: e && e.message ? e.message : e }), 'error');
+      });
+      this._openFilesDrain = run;
+      run.finally(() => {
+        if (this._openFilesDrain !== run) return;
+        this._openFilesDrain = null;
+        if (this._openFilesAgain) {
+          this._openFilesAgain = false;
+          this._drainOpenedFiles();
+        }
+      });
+      return run;
     }
 
     /**

@@ -101,6 +101,46 @@ test('没有原生文件系统时进入网页版形态：只有标签页，没�
   assert.strictEqual(ws.enabled, false, '挂载成功前不算启用');
 });
 
+test('关窗保护需要在 capabilities 里允许销毁窗口，并绑定了前端事件', () => {
+  const cap = readJson('desktop/src-tauri/capabilities/default.json');
+  const perms = cap.permissions || [];
+  // onCloseRequested() 在事件未被阻止时会自行 destroy()；阻止后再确认关闭也
+  // 需要调用 destroy()。缺这条权限会导致点 X 根本关不掉。
+  assert.ok(perms.includes('core:window:allow-destroy'), '缺少 core:window:allow-destroy');
+  const src = read('src/luogu-workspace.js');
+  assert.match(src, /onCloseRequested/, '应监听 Tauri 的关窗请求');
+  assert.match(src, /addEventListener\('beforeunload'/, '应保护网页版刷新/关闭');
+  // These are deliberately separate from the behavior tests: a missing call in
+  // mount() silently disables a guard even though its implementation still passes.
+  assert.match(src, /this\._bindUnloadGuard\(\);/, 'mount 必须接上 beforeunload 保护');
+  assert.match(src, /this\._bindCloseGuard\(\);/, 'mount 必须接上原生关窗保护');
+});
+
+test('系统文件关联必须在运行时接收参数、处理 macOS Opened 并授权 fs scope', () => {
+  const rust = read('desktop/src-tauri/src/main.rs');
+  // 仅有 bundle.fileAssociations 只是注册了系统关联；双击 .md 时还得有人
+  // 把启动参数 / macOS 的 Opened 事件送进编辑器。
+  assert.match(rust, /tauri::RunEvent::Opened/, '缺少 macOS file-association 打开事件');
+  assert.match(rust, /std::env::args\(\)\.skip\(1\)/, '缺少 Windows/Linux 启动参数读取');
+  assert.match(rust, /allow_file/, '打开的文件必须加入 fs scope');
+  assert.match(rust, /take_opened_files/, '缺少把队列交给前端的命令');
+  const js = read('src/luogu-workspace.js');
+  assert.match(js, /take_opened_files/, '前端应消费系统打开的文件');
+  assert.match(js, /luogu-open-files/, '前端应监听运行时打开通知');
+  assert.match(js, /this\._bindOpenedFiles\(\);/, 'mount 必须启动系统打开文件入口');
+});
+
+test('单实例插件必须声明并最先注册，第二次启动才能把文件转给已有窗口', () => {
+  const cargo = read('desktop/src-tauri/Cargo.toml');
+  assert.match(cargo, /tauri-plugin-single-instance\s*=\s*"2"/);
+  const rust = read('desktop/src-tauri/src/main.rs');
+  const single = rust.indexOf('tauri_plugin_single_instance::init');
+  const dialog = rust.indexOf('tauri_plugin_dialog::init');
+  assert.ok(single >= 0, '缺少 single-instance 插件注册');
+  assert.ok(dialog >= 0, '缺少 dialog 插件注册');
+  assert.ok(single < dialog, 'single-instance 必须先于其它插件注册');
+});
+
 test('面板图标不得依赖任何外部资源', () => {
   const src = read('src/luogu-workspace.js');
   // SVG 命名空间常量是唯一合法的 http 字符串——它是标识符，不是请求。

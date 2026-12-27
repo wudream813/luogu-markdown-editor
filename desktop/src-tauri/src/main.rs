@@ -10,6 +10,84 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::path::PathBuf;
+use std::sync::Mutex;
+use tauri::{Emitter, Manager};
+use tauri_plugin_fs::FsExt;
+
+const OPEN_FILES_EVENT: &str = "luogu-open-files";
+
+/// Paths opened through the OS file association, waiting for the frontend to
+/// drain them. Startup can happen before the webview's JS listener exists, so
+/// queueing is the durable path; the event is only a wake-up notification.
+struct OpenedFiles(Mutex<Vec<String>>);
+
+/// Turn one OS argument into a file path. File-association handlers may pass
+/// plain paths or `file://` URLs; ordinary flags are ignored.
+fn path_from_arg(arg: &str) -> Option<PathBuf> {
+    if arg.starts_with('-') {
+        return None;
+    }
+    if arg.contains("://") {
+        if let Ok(url) = tauri::Url::parse(arg) {
+            if let Ok(path) = url.to_file_path() {
+                return Some(path);
+            }
+        }
+        // Not a file URL (or a Windows path that merely looks like one): let
+        // the normal path check below decide whether it exists.
+    }
+    Some(PathBuf::from(arg))
+}
+
+fn files_from_args<I>(args: I) -> Vec<PathBuf>
+where
+    I: IntoIterator<Item = String>,
+{
+    args.into_iter()
+        .filter_map(|arg| path_from_arg(&arg))
+        .filter(|path| path.is_file())
+        .collect()
+}
+
+/// Grant fs access to the file, queue it for the webview, and notify the UI.
+/// The scope is in-memory per launch, so callers must not persist a path
+/// without granting it again on the next launch.
+fn enqueue_opened_files(app: &tauri::AppHandle, files: Vec<PathBuf>) {
+    if files.is_empty() {
+        return;
+    }
+    let fs_scope = app.fs_scope();
+    let allowed: Vec<String> = files
+        .into_iter()
+        .filter_map(|file| {
+            if !file.is_file() {
+                return None;
+            }
+            let path = file.to_str()?.to_string();
+            let _ = fs_scope.allow_file(&file);
+            Some(path)
+        })
+        .collect();
+    if allowed.is_empty() {
+        return;
+    }
+
+    {
+        let state = app.state::<OpenedFiles>();
+        let mut queue = match state.0.lock() {
+            Ok(queue) => queue,
+            Err(_) => return,
+        };
+        queue.extend(allowed);
+    }
+    let _ = app.emit(OPEN_FILES_EVENT, ());
+}
+
+fn focus_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_focus();
+    }
+}
 
 /// Directory the executable lives in, if it can be determined.
 fn exe_dir() -> Option<PathBuf> {
@@ -47,16 +125,57 @@ fn main() {
     }
 
     tauri::Builder::default()
+        .manage(OpenedFiles(Mutex::new(Vec::new())))
+        // Must be registered first: a second launch has to forward its argv to
+        // the existing instance before anything else tries to create a window.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // argv includes the second process's executable path, just like
+            // std::env::args(); skip it and only queue real file arguments.
+            let files = files_from_args(argv.into_iter().skip(1));
+            enqueue_opened_files(app, files);
+            focus_main_window(app);
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![is_portable])
-        .run(tauri::generate_context!())
-        .expect("error while running the editor window");
+        .invoke_handler(tauri::generate_handler![is_portable, take_opened_files])
+        .setup(|app| {
+            // Windows/Linux file associations arrive as command-line arguments.
+            let files = files_from_args(std::env::args().skip(1));
+            enqueue_opened_files(app.handle(), files);
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("error while running the editor window")
+        .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Opened { urls } = event {
+                let files = urls
+                    .into_iter()
+                    .filter_map(|url| url.to_file_path().ok())
+                    .collect();
+                enqueue_opened_files(app, files);
+                focus_main_window(app);
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                let _ = (app, event);
+            }
+        });
 }
 
 /// Lets the UI show whether it is running from a portable copy.
 #[tauri::command]
 fn is_portable() -> bool {
     std::env::var("LUOGU_PORTABLE").is_ok()
+}
+
+/// Drain the file paths delivered by the OS file association. Called by the
+/// frontend once at startup and again after each `luogu-open-files` event.
+#[tauri::command]
+fn take_opened_files(state: tauri::State<'_, OpenedFiles>) -> Vec<String> {
+    match state.0.lock() {
+        Ok(mut queue) => std::mem::take(&mut *queue),
+        Err(_) => Vec::new(),
+    }
 }

@@ -1403,6 +1403,7 @@ const safeStorage = {
               this.refreshLatexAssist();
               this.render();
               this.updateLineNumbers();
+              if (this.workspace) this.workspace.syncActiveContent();
               this.autoSave();
               return;
             }
@@ -1427,6 +1428,7 @@ const safeStorage = {
                 this.refreshLatexAssist();
                 this.render();
                 this.updateLineNumbers();
+                if (this.workspace) this.workspace.syncActiveContent();
                 this.autoSave();
                 return;
               }
@@ -1443,6 +1445,7 @@ const safeStorage = {
             this.refreshLatexAssist();
             this.render();
             this.updateLineNumbers();
+            if (this.workspace) this.workspace.syncActiveContent();
             this.autoSave();
             return;
           }
@@ -1479,6 +1482,7 @@ const safeStorage = {
         this.refreshLatexAssist();
         this.render();
         this.updateLineNumbers();
+        if (this.workspace) this.workspace.syncActiveContent();
         this.autoSave();
       }
     }
@@ -2270,6 +2274,7 @@ const safeStorage = {
       // setContent(), not textarea.value: it pushes an undo entry (so Ctrl+Z reverts
       // the replacement), re-renders the preview and schedules autosave.
       this.setContent(text.slice(0, m.start) + rep + text.slice(m.end));
+      if (this.workspace) this.workspace.syncActiveContent();
       const caret = m.start + rep.length;
       this.textarea.setSelectionRange(caret, caret);
       this._findIndex = null;
@@ -2316,6 +2321,7 @@ const safeStorage = {
       }
       const n = matches.length;
       this.setContent(out);
+      if (this.workspace) this.workspace.syncActiveContent();
       this._findIndex = null;
       this.runFind();
       if (this.showToast) this.showToast(T('已替换 ') + n + T(' 处'), 'success');
@@ -2519,6 +2525,7 @@ const safeStorage = {
       this.pushHistory();
       this.render();
       this.updateLineNumbers();
+      if (this.workspace) this.workspace.syncActiveContent();
       this.autoSave();
     }
 
@@ -2592,6 +2599,7 @@ const safeStorage = {
       const formatted = this.linter.formatSpacing(current);
       if (current !== formatted) {
         this.setContent(formatted);
+        if (this.workspace) this.workspace.syncActiveContent();
         this.showToast(T('已自动完成中英文与公式空格排版规范修复！'), 'success');
       } else {
         this.showToast(T('排版格式已完全符合规范，无需调整！'), 'info');
@@ -2624,6 +2632,7 @@ const safeStorage = {
       this.textarea.value = lines.join('\n');
       this.pushHistory();
       this.updateStats(this.getContent());
+      if (this.workspace) this.workspace.syncActiveContent();
       this.autoSave();
     }
 

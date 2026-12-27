@@ -11,6 +11,9 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
+# Double-clicking a .md while the editor is already running must forward the
+# path to that instance instead of opening a second window/process.
+tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
 # Only for one command: "reveal in file manager". The capabilities file grants just

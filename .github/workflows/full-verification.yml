@@ -1,0 +1,82 @@
+name: Full Verification
+
+# On-demand verification for changes that touch the editor workspace, browser
+# storage, native window lifecycle and the Tauri shell. Normal pushes are still
+# covered by CI.yml and desktop.yml; this workflow is the one-click equivalent
+# when the local machine has no npm/Playwright or Rust toolchain.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  node-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run the complete Node test suite
+        run: node --test test/
+
+      - name: Build the standalone editor
+        run: node build-standalone.js
+
+  browser-regressions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Playwright
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Build the standalone editor
+        run: node build-standalone.js
+
+      - name: Run workspace browser regressions
+        run: |
+          node test-browser/workspace-panel.test.js
+          node test-browser/workspace-autosave.test.js
+          node test-browser/workspace-explorer.test.js
+          node test-browser/workspace-drop.test.js
+          node test-browser/settings.test.js
+
+  desktop-check:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev \
+            librsvg2-dev patchelf libxdo-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Build and stage the desktop frontend
+        run: |
+          node build-standalone.js
+          node scripts/stage-desktop-frontend.js
+
+      - name: Check that the Tauri backend compiles
+        working-directory: desktop/src-tauri
+        run: cargo check

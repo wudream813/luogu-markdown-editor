@@ -103,8 +103,15 @@ const FAKE_FS = `{
         .some((d) => d.content.includes('刷新之后还应该在'))),
       '标签页内容一并恢复');
 
-    // 网页版 Ctrl+S：没有磁盘，走编辑器自己的下载 / 句柄那条路，不能崩
+    // 网页版 Ctrl+S：没有磁盘，走编辑器自己的下载 / 句柄那条路，不能崩。
+    // Headless Chromium exposes showSaveFilePicker but has no real OS dialog,
+    // so it rejects immediately as a user cancellation. That is correct now
+    // (and must NOT clear the dirty mark). Force the download-fallback path here
+    // so this assertion tests Ctrl+S routing, not the headless picker's quirk.
     await p.evaluate(() => {
+      window.__panelSavePicker = window.showSaveFilePicker;
+      window.showSaveFilePicker = undefined;
+      LuoguEditor._fileHandle = null;
       const ws = LuoguEditor.workspace;
       ws.newTab();
     });
@@ -118,7 +125,11 @@ const FAKE_FS = `{
     await p.keyboard.press('Control+s');
     await p.waitForTimeout(600);
     ck(await p.evaluate(() => LuoguEditor.workspace.docs[LuoguEditor.workspace.active].dirty === false),
-      '网页版 Ctrl+S 走的是编辑器自己的保存（下载 / 句柄），不报错也不卡住');
+      '网页版 Ctrl+S 回退下载时，走编辑器自己的保存，不报错也不卡住');
+    await p.evaluate(() => {
+      window.showSaveFilePicker = window.__panelSavePicker;
+      delete window.__panelSavePicker;
+    });
 
     // 取消另存为不能被当成保存成功：closeTab() 只有拿到 true 才会关闭标签。
     // 这里走完整流程——点击「保存」→ 系统保存框抛 AbortError——标签必须保留且仍为脏。
