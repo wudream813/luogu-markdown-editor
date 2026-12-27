@@ -119,6 +119,47 @@ const FAKE_FS = `{
     await p.waitForTimeout(600);
     ck(await p.evaluate(() => LuoguEditor.workspace.docs[LuoguEditor.workspace.active].dirty === false),
       '网页版 Ctrl+S 走的是编辑器自己的保存（下载 / 句柄），不报错也不卡住');
+
+    // 取消另存为不能被当成保存成功：closeTab() 只有拿到 true 才会关闭标签。
+    // 这里走完整流程——点击「保存」→ 系统保存框抛 AbortError——标签必须保留且仍为脏。
+    await p.evaluate(() => {
+      const ws = LuoguEditor.workspace;
+      ws.newTab();
+      const ta = document.getElementById('editorTextarea');
+      ta.value = '# 取消保存也不该关闭\n';
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      LuoguEditor._fileHandle = null;
+      window.__origShowSaveFilePicker = window.showSaveFilePicker;
+      window.showSaveFilePicker = async () => {
+        throw Object.assign(new Error('cancelled'), { name: 'AbortError' });
+      };
+    });
+    await p.waitForTimeout(300);
+    const tabsBeforeCancel = await p.evaluate(() => LuoguEditor.workspace.docs.length);
+    await p.evaluate(() => {
+      window.__closeAfterCancel = LuoguEditor.workspace.closeTab(LuoguEditor.workspace.active);
+    });
+    await answerUnsaved(p, 'save');
+    await p.evaluate(() => window.__closeAfterCancel);
+    await p.waitForTimeout(300);
+    ck(await p.evaluate(() => {
+      const ws = LuoguEditor.workspace;
+      return ws.docs.some((d) => d.content.includes('取消保存也不该关闭'));
+    }), '取消另存为后标签页仍然存在');
+    ck(await p.evaluate(() => {
+      const ws = LuoguEditor.workspace;
+      const d = ws.docs.find((x) => x.content.includes('取消保存也不该关闭'));
+      return !!d && d.dirty === true;
+    }), '取消另存为后文档仍标记为未保存');
+    ck(await p.evaluate(() => LuoguEditor.workspace.docs.length) === tabsBeforeCancel,
+      '取消另存为不会减少标签页数量');
+    ck(!(await p.evaluate(() => !!document.querySelector('.ws-ask'))),
+      '取消另存为后未保存对话框已关闭');
+    await p.evaluate(() => {
+      window.showSaveFilePicker = window.__origShowSaveFilePicker;
+      delete window.__origShowSaveFilePicker;
+      delete window.__closeAfterCancel;
+    });
     ck(errs.length === 0, '网页版无报错', errs.slice(0, 2).join(' | '));
     await p.close();
   }

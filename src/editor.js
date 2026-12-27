@@ -3145,10 +3145,10 @@ const safeStorage = {
             await writable.close();
             this.markSaved();
             this.showToast(T('已保存到「{a}」', { a: this.docName }), 'success');
-            return;
+            return true;
           }
         } catch (err) {
-          if (err && err.name === 'AbortError') return;
+          if (err && err.name === 'AbortError') return false;
           // Permission lost or file moved: fall through to Save As.
         }
       }
@@ -3168,9 +3168,9 @@ const safeStorage = {
           if (this.docNameInput) this.docNameInput.value = this.docName;
           this.markSaved();
           this.showToast(T('已保存到「{a}」', { a: this.docName }), 'success');
-          return;
+          return true;
         } catch (err) {
-          if (err && err.name === 'AbortError') return;   // user cancelled
+          if (err && err.name === 'AbortError') return false;   // user cancelled
         }
       }
 
@@ -3186,6 +3186,7 @@ const safeStorage = {
       URL.revokeObjectURL(url);
       this.markSaved();
       this.showToast(T('文档已成功保存到本地！'), 'success');
+      return true;
     }
 
     /** Note that the buffer matches what is on disk. */
@@ -4063,7 +4064,11 @@ const safeStorage = {
       return '"' + String(text)
         .replace(/\\/g, '\\\\')
         .replace(/"/g, '\\"')
-        .replace(/\n/g, ' ') + '"';
+        // This string is interpolated into an inline <style> in the exported
+        // HTML. Raw `<` lets an author-supplied `</style>` close the element
+        // (and run the markup after it), so emit the CSS escape for `<`.
+        .replace(/</g, '\\3c ')
+        .replace(/[\r\n]/g, ' ') + '"';
     }
 
     /**

@@ -801,11 +801,16 @@
       const editor = this.editor;
       const own = editor.workspace;
       editor.workspace = null;
+      let saved = false;
       try {
-        await editor.saveMarkdownFile();
+        saved = await editor.saveMarkdownFile();
       } finally {
         editor.workspace = own;
       }
+      // Cancelling the native picker (or losing permission) must not look like
+      // a successful save: closeTab() relies on this return value to decide
+      // whether it is safe to drop the document.
+      if (saved !== true) return false;
       d.content = editor.getContent();
       d.dirty = false;
       this.renderTabs();

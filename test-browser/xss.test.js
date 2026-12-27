@@ -77,8 +77,69 @@ const VECTORS = [
     const fail = r.fired || r.handlers.length || r.scripts || r.badhref.length;
     if (fail) { bad++; console.log(`❌ ${name}`); console.log('   ', JSON.stringify(r)); }
   }
+  // ---- the exported standalone HTML must not let a page header/footer escape
+  // its inline <style> ------------------------------------------------
+  // The preview escapes the label in a data attribute, but the DOM decodes it
+  // and exportStandaloneHTML() copies it into a CSS string inside <style>.
+  // A raw `</style>` therefore used to close the block and execute the next
+  // <script>. Test the complete export -> open path, not just the helper.
+  let exportBad = 0;
+  const checkExport = (ok, label, detail) => {
+    if (ok) { console.log('  ✅', label); return; }
+    exportBad++;
+    console.log('  ❌', label, detail || '');
+  };
+
+  await p.evaluate(() => {
+    const ta = document.querySelector('textarea');
+    ta.value = ':::Header[</style><script>window.__exportXss = 1</script>]\n\n正文。';
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+    LuoguEditor.render();
+  });
+  await p.waitForTimeout(300);
+
+  const exported = await p.evaluate(async () => {
+    let cap = null;
+    const OB = window.Blob;
+    const picker = window.showSaveFilePicker;
+    const click = HTMLAnchorElement.prototype.click;
+    window.Blob = class extends OB {
+      constructor(parts, o) {
+        super(parts, o);
+        if (o && /html/.test(o.type || '')) cap = parts[0];
+      }
+    };
+    window.showSaveFilePicker = undefined;
+    HTMLAnchorElement.prototype.click = function () {};
+    try {
+      await LuoguEditor.exportStandaloneHTML();
+    } finally {
+      window.Blob = OB;
+      window.showSaveFilePicker = picker;
+      HTMLAnchorElement.prototype.click = click;
+    }
+    return cap;
+  });
+
+  checkExport(typeof exported === 'string' && exported.length > 1000,
+    '导出 HTML 捕获成功');
+  checkExport(!/<\/style>\s*<script[^>]*>window\.__exportXss/i.test(exported || ''),
+    '导出的样式块内不含原始 </style> 逃逸');
+
+  const out = await b.newPage({ viewport: { width: 1280, height: 800 } });
+  const outErrs = [];
+  out.on('pageerror', (e) => outErrs.push(e.message));
+  out.on('dialog', (d) => d.dismiss());
+  await out.setContent(exported || '', { waitUntil: 'networkidle' });
+  await out.waitForTimeout(400);
+  checkExport(await out.evaluate(() => window.__exportXss === undefined),
+    '打开导出 HTML 时页眉注入不执行');
+  checkExport(outErrs.length === 0, '导出 HTML 无脚本错误', outErrs.join(';'));
+  await out.close();
+
   console.log(`\nXSS 向量 ${VECTORS.length} 个，命中 ${bad} 个`);
-  if (bad) process.exitCode = 1;
+  if (exportBad) console.log(`导出 HTML 注入检查失败 ${exportBad} 项`);
+  if (bad || exportBad) process.exitCode = 1;
   if (dialogs.length) console.log('弹窗:', dialogs);
   if (errs.length) console.log('页面异常:', errs.slice(0,5));
   await b.close();
