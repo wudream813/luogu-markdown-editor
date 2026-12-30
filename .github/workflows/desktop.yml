@@ -12,12 +12,18 @@ on:
     tags: ['v*']
   # Desktop changes are exactly the kind that only fail in a real three-platform
   # build, so they get one on the PR instead of on the release tag — by then the
-  # version number is already public. Scoped to the files that can actually break
-  # it: editing src/ only changes the HTML the shell embeds.
+  # version number is already public. Frontend changes are included too: the
+  # staged HTML is embedded in every desktop installer.
   pull_request:
     paths:
       - 'desktop/**'
+      - 'index.html'
+      - 'src/**'
+      - 'assets/**'
+      - 'build-standalone.js'
       - 'scripts/stage-desktop-frontend.js'
+      - 'package.json'
+      - 'package-lock.json'
       - '.github/workflows/desktop.yml'
 
 # Writing assets onto the Release needs contents:write; nothing else is granted.
@@ -63,6 +69,9 @@ jobs:
       # wasted, and worse, misleading, if the commit it started from is broken.
       - name: Run the test suite
         run: node --test test/
+
+      - name: Version numbers must agree
+        run: node scripts/check-versions.js
 
       # The desktop app ships the very same artifact the web build produces, so it
       # is built here rather than vendored — the two cannot drift apart.

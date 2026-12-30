@@ -59,13 +59,12 @@ const check = (name, cond, extra = '') => {
 
   // ---- Toolbar dropdown offers all six levels ----
   const items = await page.evaluate(() =>
-    [...document.querySelectorAll('.dropdown-item')]
-      .filter((b) => /insertHeading/.test(b.getAttribute('onclick') || ''))
-      .map((b) => b.getAttribute('onclick'))
+    [...document.querySelectorAll('[data-luogu-click="insertHeading"]')]
+      .map((b) => JSON.parse(b.getAttribute('data-luogu-args') || '[]')[0])
   );
   check('H 下拉共 6 项', items.length === 6, `实际 ${items.length}`);
   for (let lv = 1; lv <= 6; lv++) {
-    check(`下拉含 H${lv}`, items.some((s) => s.includes(`insertHeading(${lv})`)));
+    check(`下拉含 H${lv}`, items.includes(lv));
   }
 
   // ---- The menu must stay inside the viewport after growing to six rows ----

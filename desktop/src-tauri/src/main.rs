@@ -50,8 +50,8 @@ where
 }
 
 /// Grant fs access to the file, queue it for the webview, and notify the UI.
-/// The scope is in-memory per launch, so callers must not persist a path
-/// without granting it again on the next launch.
+/// persisted-scope saves this runtime grant and restores it on the next launch;
+/// callers still grant it explicitly for each OS-opened file.
 fn enqueue_opened_files(app: &tauri::AppHandle, files: Vec<PathBuf>) {
     if files.is_empty() {
         return;
@@ -137,6 +137,8 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        // persisted-scope must follow fs: it saves/restores fs and asset scopes.
+        .plugin(tauri_plugin_persisted_scope::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![is_portable, take_opened_files])
         .setup(|app| {

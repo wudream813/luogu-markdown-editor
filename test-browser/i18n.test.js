@@ -30,7 +30,7 @@ const path = require('path');
   // CI 的浏览器报 en-US，第一次打开应当直接是英文界面（跟随系统语言）。
   await p.goto(url, { waitUntil: 'networkidle' });
   ck(await p.evaluate(() => LuoguI18n.current()) === 'en', '首次打开跟随系统语言（en-US → 英文）');
-  const SAVE_BTN = 'button[onclick="LuoguEditor.saveMarkdownFile()"] > span';
+  const SAVE_BTN = 'button[data-luogu-click="saveMarkdownFile"] > span';
   ck((await text(SAVE_BTN)) === 'Save', '顶栏按钮已是英文', await text(SAVE_BTN));
   ck(!CJK.test((await text('.app-title + .app-badge')) || ''), '标题旁的徽标已是英文', await text('.app-badge'));
   ck(!CJK.test(await text('.editor-pane .pane-header')), '「MARKDOWN 源代码」面板头无中文');

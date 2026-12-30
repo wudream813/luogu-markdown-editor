@@ -2,6 +2,8 @@
 <html lang="zh-CN" data-theme="luogu">
 <head>
   <meta charset="UTF-8">
+  <!-- The standalone build replaces script-src with hashes of its inlined scripts. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' file: https: blob:; media-src 'self' data: blob: https:; frame-src https://player.bilibili.com; object-src 'none'; base-uri 'none'; form-action 'self'; manifest-src 'self' data:; worker-src 'self' blob:">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title data-i18n="洛谷 Markdown &amp; KaTeX 实时预览编辑器">洛谷 Markdown & KaTeX 实时预览编辑器</title>
   
@@ -45,22 +47,22 @@
 
     <!-- Header Actions -->
     <div class="header-actions">
-      <button class="btn" onclick="LuoguEditor.newDocument()"  title="新建文档 (Ctrl+N)" aria-label="新建文档 (Ctrl+N)" data-i18n-aria-label="新建文档 (Ctrl+N)" data-i18n-title="新建文档 (Ctrl+N)">
+      <button class="btn" data-luogu-click="newDocument" data-luogu-args="[]"  title="新建文档 (Ctrl+N)" aria-label="新建文档 (Ctrl+N)" data-i18n-aria-label="新建文档 (Ctrl+N)" data-i18n-title="新建文档 (Ctrl+N)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
         <span data-i18n="新建">新建</span>
       </button>
 
-      <button class="btn" onclick="LuoguEditor.triggerFileOpen()"  title="打开本地 Markdown 文件" aria-label="打开本地 Markdown 文件" data-i18n-aria-label="打开本地 Markdown 文件" data-i18n-title="打开本地 Markdown 文件">
+      <button class="btn" data-luogu-click="triggerFileOpen" data-luogu-args="[]"  title="打开本地 Markdown 文件" aria-label="打开本地 Markdown 文件" data-i18n-aria-label="打开本地 Markdown 文件" data-i18n-title="打开本地 Markdown 文件">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
         <span data-i18n="打开">打开</span>
       </button>
 
-      <button class="btn" onclick="LuoguEditor.saveMarkdownFile()"  title="保存到本地 (Ctrl+S)" aria-label="保存到本地 (Ctrl+S)" data-i18n-aria-label="保存到本地 (Ctrl+S)" data-i18n-title="保存到本地 (Ctrl+S)">
+      <button class="btn" data-luogu-click="saveMarkdownFile" data-luogu-args="[]"  title="保存到本地 (Ctrl+S)" aria-label="保存到本地 (Ctrl+S)" data-i18n-aria-label="保存到本地 (Ctrl+S)" data-i18n-title="保存到本地 (Ctrl+S)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
         <span data-i18n="保存">保存</span>
       </button>
 
-      <button class="btn btn-primary" onclick="LuoguEditor.copyLuoguMarkdown()"  title="一键复制洛谷规范 Markdown，直接粘贴发布" aria-label="一键复制洛谷规范 Markdown，直接粘贴发布" data-i18n-aria-label="一键复制洛谷规范 Markdown，直接粘贴发布" data-i18n-title="一键复制洛谷规范 Markdown，直接粘贴发布">
+      <button class="btn btn-primary" data-luogu-click="copyLuoguMarkdown" data-luogu-args="[]"  title="一键复制洛谷规范 Markdown，直接粘贴发布" aria-label="一键复制洛谷规范 Markdown，直接粘贴发布" data-i18n-aria-label="一键复制洛谷规范 Markdown，直接粘贴发布" data-i18n-title="一键复制洛谷规范 Markdown，直接粘贴发布">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         <span data-i18n="一键复制发布">一键复制发布</span>
       </button>
@@ -73,19 +75,19 @@
           <svg viewBox="0 0 24 24" style="width:10px;height:10px;" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
         <div class="dropdown-menu dropdown-menu-right">
-          <button class="dropdown-item" onclick="LuoguEditor.exportStandaloneHTML()">
+          <button class="dropdown-item" data-luogu-click="exportStandaloneHTML" data-luogu-args="[]">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
             <span data-i18n="导出独立 HTML">导出独立 HTML</span>
           </button>
-          <button class="dropdown-item" onclick="LuoguEditor.exportImage()">
+          <button class="dropdown-item" data-luogu-click="exportImage" data-luogu-args="[]">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
             <span data-i18n="导出长图 PNG">导出长图 PNG</span>
           </button>
-          <button class="dropdown-item" onclick="LuoguEditor.printDocument()">
+          <button class="dropdown-item" data-luogu-click="printDocument" data-luogu-args="[]">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
             <span data-i18n="打印 / 导出 PDF">打印 / 导出 PDF</span>
           </button>
-          <button class="dropdown-item" onclick="LuoguEditor.printDocument('noi')">
+          <button class="dropdown-item" data-luogu-click="printDocument" data-luogu-args="[&quot;noi&quot;]">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 3h16v18H4z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>
             <span data-i18n="打印 / 导出 PDF（NOI 风格）">打印 / 导出 PDF（NOI 风格）</span>
           </button>
@@ -94,7 +96,7 @@
 
       <!-- Settings：点齿轮打开设置弹窗（外观 / 语言 / 编辑器）。原来这里是个
            下拉框，项目一多就挤成一条长菜单，而且悬停才展开、手机上不好点。 -->
-      <button class="btn btn-icon-only" id="settingsBtn" onclick="LuoguEditor.openSettings()"
+      <button class="btn btn-icon-only" id="settingsBtn" data-luogu-click="openSettings" data-luogu-args="[]"
               title="设置" aria-label="设置" data-i18n-aria-label="设置" data-i18n-title="设置">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.14.35.4.64.73.83H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
@@ -105,8 +107,8 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
         </button>
         <div class="dropdown-menu dropdown-menu-right">
-          <button class="dropdown-item" onclick="LuoguEditor.setTheme('light')" data-i18n="☀️ 亮色（light）">☀️ 亮色（light）</button>
-          <button class="dropdown-item" onclick="LuoguEditor.setTheme('dark')" data-i18n="🌙 暗色（dark）">🌙 暗色（dark）</button>
+          <button class="dropdown-item" data-luogu-click="setTheme" data-luogu-args="[&quot;light&quot;]" data-i18n="☀️ 亮色（light）">☀️ 亮色（light）</button>
+          <button class="dropdown-item" data-luogu-click="setTheme" data-luogu-args="[&quot;dark&quot;]" data-i18n="🌙 暗色（dark）">🌙 暗色（dark）</button>
         </div>
       </div>
     </div>
@@ -116,10 +118,10 @@
   <div class="toolbar-container" role="toolbar" aria-label="编辑器工具栏" data-i18n-aria-label="编辑器工具栏">
     <!-- History -->
     <div class="toolbar-group">
-      <button class="tool-btn" onclick="LuoguEditor.undo()"  title="撤销 (Ctrl+Z)" aria-label="撤销 (Ctrl+Z)" data-i18n-aria-label="撤销 (Ctrl+Z)" data-i18n-title="撤销 (Ctrl+Z)">
+      <button class="tool-btn" data-luogu-click="undo" data-luogu-args="[]"  title="撤销 (Ctrl+Z)" aria-label="撤销 (Ctrl+Z)" data-i18n-aria-label="撤销 (Ctrl+Z)" data-i18n-title="撤销 (Ctrl+Z)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
       </button>
-      <button class="tool-btn" onclick="LuoguEditor.redo()"  title="重做 (Ctrl+Y)" aria-label="重做 (Ctrl+Y)" data-i18n-aria-label="重做 (Ctrl+Y)" data-i18n-title="重做 (Ctrl+Y)">
+      <button class="tool-btn" data-luogu-click="redo" data-luogu-args="[]"  title="重做 (Ctrl+Y)" aria-label="重做 (Ctrl+Y)" data-i18n-aria-label="重做 (Ctrl+Y)" data-i18n-title="重做 (Ctrl+Y)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
       </button>
     </div>
@@ -134,21 +136,21 @@
           <svg viewBox="0 0 24 24" style="width:8px;height:8px;" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
         <div class="dropdown-menu">
-          <button class="dropdown-item" onclick="LuoguEditor.insertHeading(1)" data-i18n="H1 一级标题">H1 一级标题</button>
-          <button class="dropdown-item" onclick="LuoguEditor.insertHeading(2)" data-i18n="H2 二级标题">H2 二级标题</button>
-          <button class="dropdown-item" onclick="LuoguEditor.insertHeading(3)" data-i18n="H3 三级标题">H3 三级标题</button>
-          <button class="dropdown-item" onclick="LuoguEditor.insertHeading(4)" data-i18n="H4 四级标题">H4 四级标题</button>
-          <button class="dropdown-item" onclick="LuoguEditor.insertHeading(5)" data-i18n="H5 五级标题">H5 五级标题</button>
-          <button class="dropdown-item" onclick="LuoguEditor.insertHeading(6)" data-i18n="H6 六级标题">H6 六级标题</button>
+          <button class="dropdown-item" data-luogu-click="insertHeading" data-luogu-args="[1]" data-i18n="H1 一级标题">H1 一级标题</button>
+          <button class="dropdown-item" data-luogu-click="insertHeading" data-luogu-args="[2]" data-i18n="H2 二级标题">H2 二级标题</button>
+          <button class="dropdown-item" data-luogu-click="insertHeading" data-luogu-args="[3]" data-i18n="H3 三级标题">H3 三级标题</button>
+          <button class="dropdown-item" data-luogu-click="insertHeading" data-luogu-args="[4]" data-i18n="H4 四级标题">H4 四级标题</button>
+          <button class="dropdown-item" data-luogu-click="insertHeading" data-luogu-args="[5]" data-i18n="H5 五级标题">H5 五级标题</button>
+          <button class="dropdown-item" data-luogu-click="insertHeading" data-luogu-args="[6]" data-i18n="H6 六级标题">H6 六级标题</button>
         </div>
       </div>
-      <button class="tool-btn" onclick="LuoguEditor.insertBold()"  title="加粗 (Ctrl+B)" aria-label="加粗 (Ctrl+B)" data-i18n-aria-label="加粗 (Ctrl+B)" data-i18n-title="加粗 (Ctrl+B)">
+      <button class="tool-btn" data-luogu-click="insertBold" data-luogu-args="[]"  title="加粗 (Ctrl+B)" aria-label="加粗 (Ctrl+B)" data-i18n-aria-label="加粗 (Ctrl+B)" data-i18n-title="加粗 (Ctrl+B)">
         <strong style="font-size: 14px;">B</strong>
       </button>
-      <button class="tool-btn" onclick="LuoguEditor.insertItalic()"  title="斜体 (Ctrl+I)" aria-label="斜体 (Ctrl+I)" data-i18n-aria-label="斜体 (Ctrl+I)" data-i18n-title="斜体 (Ctrl+I)">
+      <button class="tool-btn" data-luogu-click="insertItalic" data-luogu-args="[]"  title="斜体 (Ctrl+I)" aria-label="斜体 (Ctrl+I)" data-i18n-aria-label="斜体 (Ctrl+I)" data-i18n-title="斜体 (Ctrl+I)">
         <em style="font-size: 14px; font-style: italic;">I</em>
       </button>
-      <button class="tool-btn" onclick="LuoguEditor.insertStrikethrough()"  title="删除线 (Ctrl+D)" aria-label="删除线 (Ctrl+D)" data-i18n-aria-label="删除线 (Ctrl+D)" data-i18n-title="删除线 (Ctrl+D)">
+      <button class="tool-btn" data-luogu-click="insertStrikethrough" data-luogu-args="[]"  title="删除线 (Ctrl+D)" aria-label="删除线 (Ctrl+D)" data-i18n-aria-label="删除线 (Ctrl+D)" data-i18n-title="删除线 (Ctrl+D)">
         <s style="font-size: 14px;">S</s>
       </button>
     </div>
@@ -157,13 +159,13 @@
 
     <!-- Code & Quote -->
     <div class="toolbar-group">
-      <button class="tool-btn" onclick="LuoguEditor.insertInlineCode()"  title="行内代码 `code`" aria-label="行内代码 `code`" data-i18n-aria-label="行内代码 `code`" data-i18n-title="行内代码 `code`">
+      <button class="tool-btn" data-luogu-click="insertInlineCode" data-luogu-args="[]"  title="行内代码 `code`" aria-label="行内代码 `code`" data-i18n-aria-label="行内代码 `code`" data-i18n-title="行内代码 `code`">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
       </button>
-      <button class="tool-btn" onclick="LuoguEditor.openModal('codeModal')"  title="插入洛谷代码块 (支持行号与行高亮)" aria-label="插入洛谷代码块 (支持行号与行高亮)" data-i18n-aria-label="插入洛谷代码块 (支持行号与行高亮)" data-i18n-title="插入洛谷代码块 (支持行号与行高亮)">
+      <button class="tool-btn" data-luogu-click="openModal" data-luogu-args="[&quot;codeModal&quot;]"  title="插入洛谷代码块 (支持行号与行高亮)" aria-label="插入洛谷代码块 (支持行号与行高亮)" data-i18n-aria-label="插入洛谷代码块 (支持行号与行高亮)" data-i18n-title="插入洛谷代码块 (支持行号与行高亮)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2" ry="2"/><rect x="9" y="9" width="6" height="6"/><line x1="9" y1="1" x2="9" y2="4"/><line x1="15" y1="1" x2="15" y2="4"/><line x1="9" y1="20" x2="9" y2="23"/><line x1="15" y1="20" x2="15" y2="23"/><line x1="20" y1="9" x2="23" y2="9"/><line x1="20" y1="14" x2="23" y2="14"/><line x1="1" y1="9" x2="4" y2="9"/><line x1="1" y1="14" x2="4" y2="14"/></svg>
       </button>
-      <button class="tool-btn" onclick="LuoguEditor.insertQuote()"  title="引用区块 (Ctrl+Shift+Q)" aria-label="引用区块 (Ctrl+Shift+Q)" data-i18n-aria-label="引用区块 (Ctrl+Shift+Q)" data-i18n-title="引用区块 (Ctrl+Shift+Q)">
+      <button class="tool-btn" data-luogu-click="insertQuote" data-luogu-args="[]"  title="引用区块 (Ctrl+Shift+Q)" aria-label="引用区块 (Ctrl+Shift+Q)" data-i18n-aria-label="引用区块 (Ctrl+Shift+Q)" data-i18n-title="引用区块 (Ctrl+Shift+Q)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
       </button>
     </div>
@@ -172,13 +174,13 @@
 
     <!-- KaTeX Formulas -->
     <div class="toolbar-group">
-      <button class="tool-btn" onclick="LuoguEditor.insertMathInline()"  title="行内数学公式 $x$ (Ctrl+M)" aria-label="行内数学公式 $x$ (Ctrl+M)" data-i18n-aria-label="行内数学公式 $x$ (Ctrl+M)" data-i18n-title="行内数学公式 $x$ (Ctrl+M)">
+      <button class="tool-btn" data-luogu-click="insertMathInline" data-luogu-args="[]"  title="行内数学公式 $x$ (Ctrl+M)" aria-label="行内数学公式 $x$ (Ctrl+M)" data-i18n-aria-label="行内数学公式 $x$ (Ctrl+M)" data-i18n-title="行内数学公式 $x$ (Ctrl+M)">
         <span style="font-family: serif; font-size: 14px; font-weight: bold;">$</span>
       </button>
-      <button class="tool-btn" onclick="LuoguEditor.insertMathBlock()"  title="独立成行公式 $$ (Ctrl+Shift+M)" aria-label="独立成行公式 $$ (Ctrl+Shift+M)" data-i18n-aria-label="独立成行公式 $$ (Ctrl+Shift+M)" data-i18n-title="独立成行公式 $$ (Ctrl+Shift+M)">
+      <button class="tool-btn" data-luogu-click="insertMathBlock" data-luogu-args="[]"  title="独立成行公式 $$ (Ctrl+Shift+M)" aria-label="独立成行公式 $$ (Ctrl+Shift+M)" data-i18n-aria-label="独立成行公式 $$ (Ctrl+Shift+M)" data-i18n-title="独立成行公式 $$ (Ctrl+Shift+M)">
         <span style="font-family: serif; font-size: 13px; font-weight: bold;">$$</span>
       </button>
-      <button class="tool-btn" onclick="LuoguEditor.openModal('mathModal')"  title="📐 LaTeX 数学公式面板与速查助手" aria-label="📐 LaTeX 数学公式面板与速查助手" data-i18n-aria-label="📐 LaTeX 数学公式面板与速查助手" data-i18n-title="📐 LaTeX 数学公式面板与速查助手">
+      <button class="tool-btn" data-luogu-click="openModal" data-luogu-args="[&quot;mathModal&quot;]"  title="📐 LaTeX 数学公式面板与速查助手" aria-label="📐 LaTeX 数学公式面板与速查助手" data-i18n-aria-label="📐 LaTeX 数学公式面板与速查助手" data-i18n-title="📐 LaTeX 数学公式面板与速查助手">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
       </button>
     </div>
@@ -193,20 +195,20 @@
           <svg viewBox="0 0 24 24" style="width:8px;height:8px;" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
         <div class="dropdown-menu">
-          <button class="dropdown-item" onclick="LuoguEditor.insertCallout('info', '提示信息', false)" data-i18n="📘 :::info 提示框">📘 :::info 提示框</button>
-          <button class="dropdown-item" onclick="LuoguEditor.insertCallout('info', '默认展开提示', true)" data-i18n="📖 :::info 提示框 {open}">📖 :::info 提示框 {open}</button>
-          <button class="dropdown-item" onclick="LuoguEditor.insertCallout('success', '解题成功', false)" data-i18n="📗 :::success 成功框">📗 :::success 成功框</button>
-          <button class="dropdown-item" onclick="LuoguEditor.insertCallout('warning', '警告注意', false)" data-i18n="📙 :::warning 警告框">📙 :::warning 警告框</button>
-          <button class="dropdown-item" onclick="LuoguEditor.insertCallout('error', '常见错误', false)" data-i18n="📕 :::error 错误框">📕 :::error 错误框</button>
-          <button class="dropdown-item" onclick="LuoguEditor.openModal('calloutModal')" data-i18n="⚙️ 自定义折叠框 (支持公式标题与嵌套)">⚙️ 自定义折叠框 (支持公式标题与嵌套)</button>
+          <button class="dropdown-item" data-luogu-click="insertCallout" data-luogu-args="[&quot;info&quot;, &quot;提示信息&quot;, false]" data-i18n="📘 :::info 提示框">📘 :::info 提示框</button>
+          <button class="dropdown-item" data-luogu-click="insertCallout" data-luogu-args="[&quot;info&quot;, &quot;默认展开提示&quot;, true]" data-i18n="📖 :::info 提示框 {open}">📖 :::info 提示框 {open}</button>
+          <button class="dropdown-item" data-luogu-click="insertCallout" data-luogu-args="[&quot;success&quot;, &quot;解题成功&quot;, false]" data-i18n="📗 :::success 成功框">📗 :::success 成功框</button>
+          <button class="dropdown-item" data-luogu-click="insertCallout" data-luogu-args="[&quot;warning&quot;, &quot;警告注意&quot;, false]" data-i18n="📙 :::warning 警告框">📙 :::warning 警告框</button>
+          <button class="dropdown-item" data-luogu-click="insertCallout" data-luogu-args="[&quot;error&quot;, &quot;常见错误&quot;, false]" data-i18n="📕 :::error 错误框">📕 :::error 错误框</button>
+          <button class="dropdown-item" data-luogu-click="openModal" data-luogu-args="[&quot;calloutModal&quot;]" data-i18n="⚙️ 自定义折叠框 (支持公式标题与嵌套)">⚙️ 自定义折叠框 (支持公式标题与嵌套)</button>
         </div>
       </div>
 
-      <button class="tool-btn" onclick="LuoguEditor.initTableBuilder(3, 4)"  title="表格生成器 (支持 ^ 和 < 单元格合并与 Tuack 风格)" aria-label="表格生成器 (支持 ^ 和 < 单元格合并与 Tuack 风格)" data-i18n-aria-label="表格生成器 (支持 ^ 和 < 单元格合并与 Tuack 风格)" data-i18n-title="表格生成器 (支持 ^ 和 < 单元格合并与 Tuack 风格)">
+      <button class="tool-btn" data-luogu-click="initTableBuilder" data-luogu-args="[3, 4]"  title="表格生成器 (支持 ^ 和 < 单元格合并与 Tuack 风格)" aria-label="表格生成器 (支持 ^ 和 < 单元格合并与 Tuack 风格)" data-i18n-aria-label="表格生成器 (支持 ^ 和 < 单元格合并与 Tuack 风格)" data-i18n-title="表格生成器 (支持 ^ 和 < 单元格合并与 Tuack 风格)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
       </button>
 
-      <button class="tool-btn" onclick="LuoguEditor.openModal('epigraphModal')"  title="引言 :::epigraph[落款]" aria-label="引言 :::epigraph[落款]" data-i18n-aria-label="引言 :::epigraph[落款]" data-i18n-title="引言 :::epigraph[落款]">
+      <button class="tool-btn" data-luogu-click="openModal" data-luogu-args="[&quot;epigraphModal&quot;]"  title="引言 :::epigraph[落款]" aria-label="引言 :::epigraph[落款]" data-i18n-aria-label="引言 :::epigraph[落款]" data-i18n-title="引言 :::epigraph[落款]">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/></svg>
       </button>
 
@@ -216,8 +218,8 @@
           <svg viewBox="0 0 24 24" style="width:8px;height:8px;" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
         <div class="dropdown-menu">
-          <button class="dropdown-item" onclick="LuoguEditor.insertAlign('center')" data-i18n="↔️ :::align{center} 居中排版">↔️ :::align{center} 居中排版</button>
-          <button class="dropdown-item" onclick="LuoguEditor.insertAlign('right')" data-i18n="➡️ :::align{right} 居右排版">➡️ :::align{right} 居右排版</button>
+          <button class="dropdown-item" data-luogu-click="insertAlign" data-luogu-args="[&quot;center&quot;]" data-i18n="↔️ :::align{center} 居中排版">↔️ :::align{center} 居中排版</button>
+          <button class="dropdown-item" data-luogu-click="insertAlign" data-luogu-args="[&quot;right&quot;]" data-i18n="➡️ :::align{right} 居右排版">➡️ :::align{right} 居右排版</button>
         </div>
       </div>
 
@@ -227,13 +229,13 @@
           <svg viewBox="0 0 24 24" style="width:8px;height:8px;" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
         <div class="dropdown-menu">
-          <button class="dropdown-item" onclick="LuoguEditor.insertPagination()" data-i18n="✂️ :::Pagination 在此分页">✂️ :::Pagination 在此分页</button>
-          <button class="dropdown-item" onclick="LuoguEditor.insertPageHeader()" data-i18n="🔝 :::Header[…] 本区块页眉">🔝 :::Header[…] 本区块页眉</button>
-          <button class="dropdown-item" onclick="LuoguEditor.insertPageFooter()" data-i18n="🔟 :::Footer[…] 本区块页脚（带页码）">🔟 :::Footer[…] 本区块页脚（带页码）</button>
+          <button class="dropdown-item" data-luogu-click="insertPagination" data-luogu-args="[]" data-i18n="✂️ :::Pagination 在此分页">✂️ :::Pagination 在此分页</button>
+          <button class="dropdown-item" data-luogu-click="insertPageHeader" data-luogu-args="[]" data-i18n="🔝 :::Header[…] 本区块页眉">🔝 :::Header[…] 本区块页眉</button>
+          <button class="dropdown-item" data-luogu-click="insertPageFooter" data-luogu-args="[]" data-i18n="🔟 :::Footer[…] 本区块页脚（带页码）">🔟 :::Footer[…] 本区块页脚（带页码）</button>
         </div>
       </div>
 
-      <button class="tool-btn" onclick="LuoguEditor.openModal('bilibiliModal')"  title="插入 Bilibili 视频 ![](bilibili:...)" aria-label="插入 Bilibili 视频 ![](bilibili:...)" data-i18n-aria-label="插入 Bilibili 视频 ![](bilibili:...)" data-i18n-title="插入 Bilibili 视频 ![](bilibili:...)">
+      <button class="tool-btn" data-luogu-click="openModal" data-luogu-args="[&quot;bilibiliModal&quot;]"  title="插入 Bilibili 视频 ![](bilibili:...)" aria-label="插入 Bilibili 视频 ![](bilibili:...)" data-i18n-aria-label="插入 Bilibili 视频 ![](bilibili:...)" data-i18n-title="插入 Bilibili 视频 ![](bilibili:...)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="10.5" y2="5"/><line x1="17" y1="2" x2="13.5" y2="5"/><circle cx="8" cy="11" r="1"/><circle cx="16" cy="11" r="1"/><path d="M9 16c1.5 1 4.5 1 6 0"/></svg>
       </button>
     </div>
@@ -242,22 +244,22 @@
 
     <!-- Common Inserts: Link, Image, Task list, HR -->
     <div class="toolbar-group">
-      <button class="tool-btn" onclick="LuoguEditor.openModal('linkModal')"  title="插入链接 [标题](URL)" aria-label="插入链接 [标题](URL)" data-i18n-aria-label="插入链接 [标题](URL)" data-i18n-title="插入链接 [标题](URL)">
+      <button class="tool-btn" data-luogu-click="openModal" data-luogu-args="[&quot;linkModal&quot;]"  title="插入链接 [标题](URL)" aria-label="插入链接 [标题](URL)" data-i18n-aria-label="插入链接 [标题](URL)" data-i18n-title="插入链接 [标题](URL)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
       </button>
-      <button class="tool-btn" onclick="LuoguEditor.openModal('imageModal')"  title="插入图片 ![alt](URL)" aria-label="插入图片 ![alt](URL)" data-i18n-aria-label="插入图片 ![alt](URL)" data-i18n-title="插入图片 ![alt](URL)">
+      <button class="tool-btn" data-luogu-click="openModal" data-luogu-args="[&quot;imageModal&quot;]"  title="插入图片 ![alt](URL)" aria-label="插入图片 ![alt](URL)" data-i18n-aria-label="插入图片 ![alt](URL)" data-i18n-title="插入图片 ![alt](URL)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
       </button>
-      <button class="tool-btn" onclick="LuoguEditor.insertUnorderedList()"  title="无序列表 (Ctrl+Shift+7)" aria-label="无序列表" data-i18n-aria-label="无序列表" data-i18n-title="无序列表 (Ctrl+Shift+7)">
+      <button class="tool-btn" data-luogu-click="insertUnorderedList" data-luogu-args="[]"  title="无序列表 (Ctrl+Shift+7)" aria-label="无序列表" data-i18n-aria-label="无序列表" data-i18n-title="无序列表 (Ctrl+Shift+7)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="3.5" cy="6" r="1.5" fill="currentColor" stroke="none"/><circle cx="3.5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="3.5" cy="18" r="1.5" fill="currentColor" stroke="none"/></svg>
       </button>
-      <button class="tool-btn" onclick="LuoguEditor.insertOrderedList()"  title="有序列表 (Ctrl+Shift+8)" aria-label="有序列表" data-i18n-aria-label="有序列表" data-i18n-title="有序列表 (Ctrl+Shift+8)">
+      <button class="tool-btn" data-luogu-click="insertOrderedList" data-luogu-args="[]"  title="有序列表 (Ctrl+Shift+8)" aria-label="有序列表" data-i18n-aria-label="有序列表" data-i18n-title="有序列表 (Ctrl+Shift+8)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/><path d="M3 4h1v4" stroke-width="1.6"/><path d="M2.6 14.2c0-.7.6-1.2 1.3-1.2s1.2.5 1.2 1.1c0 1.1-2.5 1.5-2.5 2.9h2.6" stroke-width="1.6"/></svg>
       </button>
-      <button class="tool-btn" onclick="LuoguEditor.insertTaskList()"  title="任务列表 - [ ] (Ctrl+Shift+9)" aria-label="任务列表 - [ ]" data-i18n-aria-label="任务列表 - [ ]" data-i18n-title="任务列表 - [ ] (Ctrl+Shift+9)">
+      <button class="tool-btn" data-luogu-click="insertTaskList" data-luogu-args="[]"  title="任务列表 - [ ] (Ctrl+Shift+9)" aria-label="任务列表 - [ ]" data-i18n-aria-label="任务列表 - [ ]" data-i18n-title="任务列表 - [ ] (Ctrl+Shift+9)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
       </button>
-      <button class="tool-btn" onclick="LuoguEditor.insertHR()"  title="分割线 ---" aria-label="分割线 ---" data-i18n-aria-label="分割线 ---" data-i18n-title="分割线 ---">
+      <button class="tool-btn" data-luogu-click="insertHR" data-luogu-args="[]"  title="分割线 ---" aria-label="分割线 ---" data-i18n-aria-label="分割线 ---" data-i18n-title="分割线 ---">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/></svg>
       </button>
     </div>
@@ -273,15 +275,15 @@
           <svg viewBox="0 0 24 24" style="width:8px;height:8px;" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
         <div class="dropdown-menu">
-          <button class="dropdown-item" onclick="LuoguEditor.insertTemplate('demo')" data-i18n="🌟 洛谷语法全特性演示文档">🌟 洛谷语法全特性演示文档</button>
-          <button class="dropdown-item" onclick="LuoguEditor.insertTemplate('solution')" data-i18n="🏆 洛谷标准题解模板 (符合审核规范)">🏆 洛谷标准题解模板 (符合审核规范)</button>
-          <button class="dropdown-item" onclick="LuoguEditor.insertTemplate('problem')" data-i18n="📝 洛谷题目题面模板 (含Tuack数据范围)">📝 洛谷题目题面模板 (含Tuack数据范围)</button>
-          <button class="dropdown-item" onclick="LuoguEditor.insertTemplate('article')" data-i18n="📚 洛谷学术/文章专栏模板">📚 洛谷学术/文章专栏模板</button>
-          <button class="dropdown-item" onclick="LuoguEditor.insertTemplate('cspj2025')" data-i18n="🏛️ CSP-J 2025 试题册（配合 NOI 风格 PDF）">🏛️ CSP-J 2025 试题册（配合 NOI 风格 PDF）</button>
+          <button class="dropdown-item" data-luogu-click="insertTemplate" data-luogu-args="[&quot;demo&quot;]" data-i18n="🌟 洛谷语法全特性演示文档">🌟 洛谷语法全特性演示文档</button>
+          <button class="dropdown-item" data-luogu-click="insertTemplate" data-luogu-args="[&quot;solution&quot;]" data-i18n="🏆 洛谷标准题解模板 (符合审核规范)">🏆 洛谷标准题解模板 (符合审核规范)</button>
+          <button class="dropdown-item" data-luogu-click="insertTemplate" data-luogu-args="[&quot;problem&quot;]" data-i18n="📝 洛谷题目题面模板 (含Tuack数据范围)">📝 洛谷题目题面模板 (含Tuack数据范围)</button>
+          <button class="dropdown-item" data-luogu-click="insertTemplate" data-luogu-args="[&quot;article&quot;]" data-i18n="📚 洛谷学术/文章专栏模板">📚 洛谷学术/文章专栏模板</button>
+          <button class="dropdown-item" data-luogu-click="insertTemplate" data-luogu-args="[&quot;cspj2025&quot;]" data-i18n="🏛️ CSP-J 2025 试题册（配合 NOI 风格 PDF）">🏛️ CSP-J 2025 试题册（配合 NOI 风格 PDF）</button>
         </div>
       </div>
 
-      <button class="btn btn-icon-only" onclick="LuoguEditor.autoFixSpacing()"  title="⚡ 一键洛谷排版规范修复 (自动修复中英文、数字与公式间空格)" aria-label="⚡ 一键洛谷排版规范修复 (自动修复中英文、数字与公式间空格)" data-i18n-aria-label="⚡ 一键洛谷排版规范修复 (自动修复中英文、数字与公式间空格)" data-i18n-title="⚡ 一键洛谷排版规范修复 (自动修复中英文、数字与公式间空格)">
+      <button class="btn btn-icon-only" data-luogu-click="autoFixSpacing" data-luogu-args="[]"  title="⚡ 一键洛谷排版规范修复 (自动修复中英文、数字与公式间空格)" aria-label="⚡ 一键洛谷排版规范修复 (自动修复中英文、数字与公式间空格)" data-i18n-aria-label="⚡ 一键洛谷排版规范修复 (自动修复中英文、数字与公式间空格)" data-i18n-title="⚡ 一键洛谷排版规范修复 (自动修复中英文、数字与公式间空格)">
         <span style="color: var(--luogu-blue); font-weight: bold; font-size: 11px;" data-i18n="洛谷排版修复">洛谷排版修复</span>
       </button>
     </div>
@@ -289,21 +291,21 @@
     <!-- Right-aligned View Mode Switchers -->
     <div style="margin-left: auto; display: flex; align-items: center; gap: 2px;">
       <button class="tool-btn scroll-sync-btn active" id="scrollSyncBtn"
-        onclick="LuoguEditor.toggleScrollSync()"
+        data-luogu-click="toggleScrollSync" data-luogu-args="[]"
         title="滚动同步：开" aria-label="滚动同步" aria-pressed="true" data-i18n-aria-label="滚动同步" data-i18n-title="滚动同步：开">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/><path d="M12 8v8"/><polyline points="9 11 12 8 15 11"/><polyline points="9 13 12 16 15 13"/></svg>
       </button>
       <div class="toolbar-divider"></div>
-      <button class="tool-btn view-mode-btn active" data-mode="split" onclick="LuoguEditor.setViewMode('split')"  title="双栏实时对比预览" aria-label="双栏实时对比预览" data-i18n-aria-label="双栏实时对比预览" data-i18n-title="双栏实时对比预览">
+      <button class="tool-btn view-mode-btn active" data-mode="split" data-luogu-click="setViewMode" data-luogu-args="[&quot;split&quot;]"  title="双栏实时对比预览" aria-label="双栏实时对比预览" data-i18n-aria-label="双栏实时对比预览" data-i18n-title="双栏实时对比预览">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
       </button>
-      <button class="tool-btn view-mode-btn" data-mode="editor-only" onclick="LuoguEditor.setViewMode('editor-only')"  title="纯编辑专注模式" aria-label="纯编辑专注模式" data-i18n-aria-label="纯编辑专注模式" data-i18n-title="纯编辑专注模式">
+      <button class="tool-btn view-mode-btn" data-mode="editor-only" data-luogu-click="setViewMode" data-luogu-args="[&quot;editor-only&quot;]"  title="纯编辑专注模式" aria-label="纯编辑专注模式" data-i18n-aria-label="纯编辑专注模式" data-i18n-title="纯编辑专注模式">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
       </button>
-      <button class="tool-btn view-mode-btn" data-mode="preview-only" onclick="LuoguEditor.setViewMode('preview-only')"  title="纯预览阅读模式" aria-label="纯预览阅读模式" data-i18n-aria-label="纯预览阅读模式" data-i18n-title="纯预览阅读模式">
+      <button class="tool-btn view-mode-btn" data-mode="preview-only" data-luogu-click="setViewMode" data-luogu-args="[&quot;preview-only&quot;]"  title="纯预览阅读模式" aria-label="纯预览阅读模式" data-i18n-aria-label="纯预览阅读模式" data-i18n-title="纯预览阅读模式">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
-      <button class="tool-btn view-mode-btn" data-mode="typora" onclick="LuoguEditor.setViewMode('typora')"  title="Typora 模式 (所见即所得，点击段落就地编辑)" aria-label="Typora 模式 (所见即所得，点击段落就地编辑)" data-i18n-aria-label="Typora 模式 (所见即所得，点击段落就地编辑)" data-i18n-title="Typora 模式 (所见即所得，点击段落就地编辑)">
+      <button class="tool-btn view-mode-btn" data-mode="typora" data-luogu-click="setViewMode" data-luogu-args="[&quot;typora&quot;]"  title="Typora 模式 (所见即所得，点击段落就地编辑)" aria-label="Typora 模式 (所见即所得，点击段落就地编辑)" data-i18n-aria-label="Typora 模式 (所见即所得，点击段落就地编辑)" data-i18n-title="Typora 模式 (所见即所得，点击段落就地编辑)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
       </button>
     </div>
@@ -321,19 +323,19 @@
         <div class="find-row">
           <input type="text" id="findInput" class="find-input" placeholder="查找" aria-label="查找内容" spellcheck="false" / data-i18n-placeholder="查找" data-i18n-aria-label="查找内容">
           <span id="findCount" class="find-count" aria-live="polite">0/0</span>
-          <button class="find-btn" onclick="LuoguEditor.findPrev()" title="上一个 (Shift+Enter)" aria-label="上一个" data-i18n-aria-label="上一个" data-i18n-title="上一个 (Shift+Enter)">↑</button>
-          <button class="find-btn" onclick="LuoguEditor.findNext()" title="下一个 (Enter)" aria-label="下一个" data-i18n-aria-label="下一个" data-i18n-title="下一个 (Enter)">↓</button>
-          <button class="find-btn find-close" onclick="LuoguEditor.closeFind()" title="关闭 (Esc)" aria-label="关闭" data-i18n-aria-label="关闭" data-i18n-title="关闭 (Esc)">&times;</button>
+          <button class="find-btn" data-luogu-click="findPrev" data-luogu-args="[]" title="上一个 (Shift+Enter)" aria-label="上一个" data-i18n-aria-label="上一个" data-i18n-title="上一个 (Shift+Enter)">↑</button>
+          <button class="find-btn" data-luogu-click="findNext" data-luogu-args="[]" title="下一个 (Enter)" aria-label="下一个" data-i18n-aria-label="下一个" data-i18n-title="下一个 (Enter)">↓</button>
+          <button class="find-btn find-close" data-luogu-click="closeFind" data-luogu-args="[]" title="关闭 (Esc)" aria-label="关闭" data-i18n-aria-label="关闭" data-i18n-title="关闭 (Esc)">&times;</button>
         </div>
         <div class="find-row">
           <input type="text" id="replaceInput" class="find-input" placeholder="替换为" aria-label="替换内容" spellcheck="false" / data-i18n-placeholder="替换为" data-i18n-aria-label="替换内容">
-          <button class="find-btn find-btn-wide" onclick="LuoguEditor.replaceOne()" title="替换当前匹配" data-i18n="替换" data-i18n-title="替换当前匹配">替换</button>
-          <button class="find-btn find-btn-wide" id="replaceAllBtn" onclick="LuoguEditor.replaceAll()" title="替换全部匹配（需二次确认）" data-i18n="全部" data-i18n-title="替换全部匹配（需二次确认）">全部</button>
+          <button class="find-btn find-btn-wide" data-luogu-click="replaceOne" data-luogu-args="[]" title="替换当前匹配" data-i18n="替换" data-i18n-title="替换当前匹配">替换</button>
+          <button class="find-btn find-btn-wide" id="replaceAllBtn" data-luogu-click="replaceAll" data-luogu-args="[]" title="替换全部匹配（需二次确认）" data-i18n="全部" data-i18n-title="替换全部匹配（需二次确认）">全部</button>
         </div>
         <div class="find-row find-opts">
-          <label class="find-opt"><input type="checkbox" id="findCase" onchange="LuoguEditor.runFind()" /> <span data-i18n="区分大小写">区分大小写</span></label>
-          <label class="find-opt"><input type="checkbox" id="findWord" onchange="LuoguEditor.runFind()" /> <span data-i18n="全词匹配">全词匹配</span></label>
-          <label class="find-opt"><input type="checkbox" id="findRegex" onchange="LuoguEditor.runFind()" /> <span data-i18n="正则">正则</span></label>
+          <label class="find-opt"><input type="checkbox" id="findCase" data-luogu-change="runFind" data-luogu-args="[]" /> <span data-i18n="区分大小写">区分大小写</span></label>
+          <label class="find-opt"><input type="checkbox" id="findWord" data-luogu-change="runFind" data-luogu-args="[]" /> <span data-i18n="全词匹配">全词匹配</span></label>
+          <label class="find-opt"><input type="checkbox" id="findRegex" data-luogu-change="runFind" data-luogu-args="[]" /> <span data-i18n="正则">正则</span></label>
           <span id="findError" class="find-error"></span>
         </div>
       </div>
@@ -389,10 +391,10 @@
     </div>
     <div class="status-right">
       <div class="status-item">
-        <span id="linterScoreBadge" class="status-score-badge status-score-good" onclick="LuoguEditor.openModal('linterModal')" style="cursor:pointer;" title="点击查看排版规范报告" data-i18n="排版评分: 100分" data-i18n-title="点击查看排版规范报告">排版评分: 100分</span>
+        <span id="linterScoreBadge" class="status-score-badge status-score-good" data-luogu-click="openModal" data-luogu-args="[&quot;linterModal&quot;]" style="cursor:pointer;" title="点击查看排版规范报告" data-i18n="排版评分: 100分" data-i18n-title="点击查看排版规范报告">排版评分: 100分</span>
       </div>
       <div class="status-item">
-        <span style="cursor:pointer;" onclick="LuoguEditor.openModal('helpModal')" data-i18n="❓ 帮助手册">❓ 帮助手册</span>
+        <span style="cursor:pointer;" data-luogu-click="openModal" data-luogu-args="[&quot;helpModal&quot;]" data-i18n="❓ 帮助手册">❓ 帮助手册</span>
       </div>
     </div>
   </footer>
@@ -408,7 +410,7 @@
   <div class="modal-dialog modal-dialog-large">
     <div class="modal-header">
       <h3 class="modal-title" data-i18n="⚙️ 设置">⚙️ 设置</h3>
-      <button class="modal-close-btn" onclick="LuoguEditor.closeModal('settingsModal')" aria-label="关闭" data-i18n-aria-label="关闭">&times;</button>
+      <button class="modal-close-btn" data-luogu-click="closeModal" data-luogu-args="[&quot;settingsModal&quot;]" aria-label="关闭" data-i18n-aria-label="关闭">&times;</button>
     </div>
     <div class="modal-body settings-body">
       <!-- 外观 -->
@@ -417,7 +419,7 @@
         <div class="settings-row">
           <label class="settings-label" for="settingsThemeSelect" data-i18n="主题">主题</label>
           <select id="settingsThemeSelect" class="form-select settings-control"
-                  onchange="LuoguEditor.setTheme(this.value)">
+                  data-luogu-change="setTheme" data-luogu-args="[]" data-luogu-value="value">
             <option value="light" data-i18n="☀️ 亮色（light）">☀️ 亮色（light）</option>
             <option value="dark" data-i18n="🌙 暗色（dark）">🌙 暗色（dark）</option>
           </select>
@@ -425,7 +427,7 @@
         <div class="settings-row">
           <label class="settings-label" for="settingsEditorFontSize" data-i18n="编辑区字号">编辑区字号</label>
           <select id="settingsEditorFontSize" class="form-select settings-control"
-                  onchange="LuoguEditor.setFontSize('editor', Number(this.value))">
+                  data-luogu-change="setFontSize" data-luogu-args="[&quot;editor&quot;]" data-luogu-value="value" data-luogu-number="true">
             <option value="13">13 px</option>
             <option value="14">14 px</option>
             <option value="15" selected>15 px</option>
@@ -437,7 +439,7 @@
         <div class="settings-row">
           <label class="settings-label" for="settingsPreviewFontSize" data-i18n="预览区字号（含公式）">预览区字号（含公式）</label>
           <select id="settingsPreviewFontSize" class="form-select settings-control"
-                  onchange="LuoguEditor.setFontSize('preview', Number(this.value))">
+                  data-luogu-change="setFontSize" data-luogu-args="[&quot;preview&quot;]" data-luogu-value="value" data-luogu-number="true">
             <option value="14">14 px</option>
             <option value="15">15 px</option>
             <option value="16" selected>16 px</option>
@@ -449,7 +451,7 @@
         <div class="settings-row">
           <span class="settings-label" data-i18n="显示排版问题">显示排版问题</span>
           <label class="settings-switch">
-            <input type="checkbox" id="lintDisplayToggle" onchange="LuoguEditor.toggleLintDisplay(this.checked)" />
+            <input type="checkbox" id="lintDisplayToggle" data-luogu-change="toggleLintDisplay" data-luogu-args="[]" data-luogu-value="checked" />
             <span class="settings-hint" data-i18n="关闭后状态栏的排版评分会隐藏，编辑时也不再运行排版检查">关闭后状态栏的排版评分会隐藏，编辑时也不再运行排版检查</span>
           </label>
         </div>
@@ -461,7 +463,7 @@
         <div class="settings-row">
           <label class="settings-label" for="settingsLangSelect" data-i18n="界面语言">界面语言</label>
           <select id="settingsLangSelect" class="form-select settings-control"
-                  onchange="LuoguEditor.setLanguage(this.value)">
+                  data-luogu-change="setLanguage" data-luogu-args="[]" data-luogu-value="value">
             <option value="system" data-i18n="跟随系统语言">跟随系统语言</option>
             <option value="zh" data-i18n="简体中文">简体中文</option>
             <option value="en">English</option>
@@ -476,7 +478,7 @@
           <span class="settings-label" data-i18n="自动保存到浏览器">自动保存到浏览器</span>
           <label class="settings-switch">
             <input type="checkbox" id="webAutoSaveToggle"
-                   onchange="LuoguEditor.workspace.setWebAutosave(this.checked)" />
+                   data-luogu-change="workspace.setWebAutosave" data-luogu-args="[]" data-luogu-value="checked" />
             <span class="settings-hint" data-i18n="将草稿和所有标签内容保存在当前浏览器，不会写回原文件">将草稿和所有标签内容保存在当前浏览器，不会写回原文件</span>
           </label>
         </div>
@@ -484,14 +486,14 @@
           <span class="settings-label" data-i18n="自动保存到文件">自动保存到文件</span>
           <label class="settings-switch">
             <input type="checkbox" id="autoSaveToggle"
-                   onchange="LuoguEditor.workspace.setAutosaveToFile(this.checked)" />
+                   data-luogu-change="workspace.setAutosaveToFile" data-luogu-args="[]" data-luogu-value="checked" />
             <span class="settings-hint" data-i18n="停止输入后自动写回原文件，不需要按 Ctrl+S">停止输入后自动写回原文件，不需要按 Ctrl+S</span>
           </label>
         </div>
         <div class="settings-row">
           <label class="settings-label" for="settingsAutosaveInterval" data-i18n="自动保存间隔">自动保存间隔</label>
           <select id="settingsAutosaveInterval" class="form-select settings-control"
-                  onchange="LuoguEditor.workspace.setAutosaveInterval(Number(this.value))">
+                  data-luogu-change="workspace.setAutosaveInterval" data-luogu-args="[]" data-luogu-value="value" data-luogu-number="true">
             <option value="500" data-i18n="0.5 秒（停下来就写）">0.5 秒（停下来就写）</option>
             <option value="1000" data-i18n="1 秒">1 秒</option>
             <option value="2500" data-i18n="2.5 秒（默认）">2.5 秒（默认）</option>
@@ -503,14 +505,14 @@
           <span class="settings-label" data-i18n="保存时自动排版">保存时自动排版</span>
           <label class="settings-switch">
             <input type="checkbox" id="formatOnSaveToggle"
-                   onchange="LuoguEditor.workspace.setFormatOnSave(this.checked)" />
+                   data-luogu-change="workspace.setFormatOnSave" data-luogu-args="[]" data-luogu-value="checked" />
             <span class="settings-hint" data-i18n="写回前先套用洛谷排版规范">写回前先套用洛谷排版规范</span>
           </label>
         </div>
       </section>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-primary" onclick="LuoguEditor.closeModal('settingsModal')" data-i18n="完成">完成</button>
+      <button class="btn btn-primary" data-luogu-click="closeModal" data-luogu-args="[&quot;settingsModal&quot;]" data-i18n="完成">完成</button>
     </div>
   </div>
 </div>
@@ -519,7 +521,7 @@
   <div class="modal-dialog modal-dialog-large">
     <div class="modal-header">
       <h3 class="modal-title" data-i18n="📐 LaTeX / KaTeX 数学公式面板与速查助手">📐 LaTeX / KaTeX 数学公式面板与速查助手</h3>
-      <button class="modal-close-btn" onclick="LuoguEditor.closeModal('mathModal')">&times;</button>
+      <button class="modal-close-btn" data-luogu-click="closeModal" data-luogu-args="[&quot;mathModal&quot;]">&times;</button>
     </div>
     <div class="modal-body">
       <div id="mathTabsContainer" class="math-tabs"></div>
@@ -527,7 +529,7 @@
     </div>
     <div class="modal-footer">
       <span style="font-size: 11px; color: var(--text-muted); margin-right: auto;" data-i18n="点击任意公式项即可直接插入光标所在位置">点击任意公式项即可直接插入光标所在位置</span>
-      <button class="btn" onclick="LuoguEditor.closeModal('mathModal')" data-i18n="关闭">关闭</button>
+      <button class="btn" data-luogu-click="closeModal" data-luogu-args="[&quot;mathModal&quot;]" data-i18n="关闭">关闭</button>
     </div>
   </div>
 </div>
@@ -537,13 +539,13 @@
   <div class="modal-dialog modal-dialog-large">
     <div class="modal-header">
       <h3 class="modal-title" data-i18n="📊 洛谷可视化表格生成器 (支持单元格合并与 Tuack)">📊 洛谷可视化表格生成器 (支持单元格合并与 Tuack)</h3>
-      <button class="modal-close-btn" onclick="LuoguEditor.closeModal('tableModal')">&times;</button>
+      <button class="modal-close-btn" data-luogu-click="closeModal" data-luogu-args="[&quot;tableModal&quot;]">&times;</button>
     </div>
     <div class="modal-body">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
         <div style="display:flex; gap:8px;">
-          <button class="btn" type="button" onclick="LuoguEditor.addTableRow()" data-i18n="➕ 添加一行">➕ 添加一行</button>
-          <button class="btn" type="button" onclick="LuoguEditor.addTableCol()" data-i18n="➕ 添加一列">➕ 添加一列</button>
+          <button class="btn" type="button" data-luogu-click="addTableRow" data-luogu-args="[]" data-i18n="➕ 添加一行">➕ 添加一行</button>
+          <button class="btn" type="button" data-luogu-click="addTableCol" data-luogu-args="[]" data-i18n="➕ 添加一列">➕ 添加一列</button>
         </div>
         <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-size:12px; font-weight:600; color:var(--luogu-blue);">
           <input type="checkbox" id="tableTuackCheck" checked />
@@ -560,8 +562,8 @@
       <div id="tableBuilderGrid" class="table-builder-grid-preview"></div>
     </div>
     <div class="modal-footer">
-      <button class="btn" onclick="LuoguEditor.closeModal('tableModal')" data-i18n="取消">取消</button>
-      <button class="btn btn-primary" onclick="LuoguEditor.buildAndInsertTable()" data-i18n="生成并插入表格">生成并插入表格</button>
+      <button class="btn" data-luogu-click="closeModal" data-luogu-args="[&quot;tableModal&quot;]" data-i18n="取消">取消</button>
+      <button class="btn btn-primary" data-luogu-click="buildAndInsertTable" data-luogu-args="[]" data-i18n="生成并插入表格">生成并插入表格</button>
     </div>
   </div>
 </div>
@@ -571,7 +573,7 @@
   <div class="modal-dialog">
     <div class="modal-header">
       <h3 class="modal-title" data-i18n="📦 插入洛谷折叠框与容器">📦 插入洛谷折叠框与容器</h3>
-      <button class="modal-close-btn" onclick="LuoguEditor.closeModal('calloutModal')">&times;</button>
+      <button class="modal-close-btn" data-luogu-click="closeModal" data-luogu-args="[&quot;calloutModal&quot;]">&times;</button>
     </div>
     <div class="modal-body">
       <div class="form-group">
@@ -597,14 +599,8 @@
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn" onclick="LuoguEditor.closeModal('calloutModal')" data-i18n="取消">取消</button>
-      <button class="btn btn-primary" onclick="
-        const type = document.getElementById('calloutTypeSelect').value;
-        const title = document.getElementById('calloutTitleInput').value;
-        const isOpen = document.getElementById('calloutOpenCheck').checked;
-        LuoguEditor.insertCallout(type, title, isOpen);
-        LuoguEditor.closeModal('calloutModal');
-      " data-i18n="插入">插入</button>
+      <button class="btn" data-luogu-click="closeModal" data-luogu-args="[&quot;calloutModal&quot;]" data-i18n="取消">取消</button>
+      <button class="btn btn-primary" data-luogu-click="insertCalloutFromModal" data-luogu-args="[]" data-i18n="插入">插入</button>
     </div>
   </div>
 </div>
@@ -614,7 +610,7 @@
   <div class="modal-dialog">
     <div class="modal-header">
       <h3 class="modal-title" data-i18n="📜 插入引言 (:::epigraph)">📜 插入引言 (:::epigraph)</h3>
-      <button class="modal-close-btn" onclick="LuoguEditor.closeModal('epigraphModal')">&times;</button>
+      <button class="modal-close-btn" data-luogu-click="closeModal" data-luogu-args="[&quot;epigraphModal&quot;]">&times;</button>
     </div>
     <div class="modal-body">
       <div class="form-group">
@@ -627,13 +623,8 @@
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn" onclick="LuoguEditor.closeModal('epigraphModal')" data-i18n="取消">取消</button>
-      <button class="btn btn-primary" onclick="
-        const author = document.getElementById('epigraphAuthorInput').value;
-        const content = document.getElementById('epigraphContentInput').value;
-        LuoguEditor.insertEpigraph(author, content);
-        LuoguEditor.closeModal('epigraphModal');
-      " data-i18n="插入引言">插入引言</button>
+      <button class="btn" data-luogu-click="closeModal" data-luogu-args="[&quot;epigraphModal&quot;]" data-i18n="取消">取消</button>
+      <button class="btn btn-primary" data-luogu-click="insertEpigraphFromModal" data-luogu-args="[]" data-i18n="插入引言">插入引言</button>
     </div>
   </div>
 </div>
@@ -643,7 +634,7 @@
   <div class="modal-dialog">
     <div class="modal-header">
       <h3 class="modal-title" data-i18n="📺 插入 Bilibili 视频播放器">📺 插入 Bilibili 视频播放器</h3>
-      <button class="modal-close-btn" onclick="LuoguEditor.closeModal('bilibiliModal')">&times;</button>
+      <button class="modal-close-btn" data-luogu-click="closeModal" data-luogu-args="[&quot;bilibiliModal&quot;]">&times;</button>
     </div>
     <div class="modal-body">
       <div class="form-group">
@@ -653,14 +644,8 @@
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn" onclick="LuoguEditor.closeModal('bilibiliModal')" data-i18n="取消">取消</button>
-      <button class="btn btn-primary" onclick="
-        const id = document.getElementById('bilibiliIdInput').value.trim();
-        if (id) {
-          LuoguEditor.insertBilibili(id);
-          LuoguEditor.closeModal('bilibiliModal');
-        }
-      " data-i18n="插入视频">插入视频</button>
+      <button class="btn" data-luogu-click="closeModal" data-luogu-args="[&quot;bilibiliModal&quot;]" data-i18n="取消">取消</button>
+      <button class="btn btn-primary" data-luogu-click="insertBilibiliFromModal" data-luogu-args="[]" data-i18n="插入视频">插入视频</button>
     </div>
   </div>
 </div>
@@ -670,7 +655,7 @@
   <div class="modal-dialog">
     <div class="modal-header">
       <h3 class="modal-title" data-i18n="💻 插入代码块 (带行号与高亮)">💻 插入代码块 (带行号与高亮)</h3>
-      <button class="modal-close-btn" onclick="LuoguEditor.closeModal('codeModal')">&times;</button>
+      <button class="modal-close-btn" data-luogu-click="closeModal" data-luogu-args="[&quot;codeModal&quot;]">&times;</button>
     </div>
     <div class="modal-body">
       <div class="form-group">
@@ -698,17 +683,8 @@
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn" onclick="LuoguEditor.closeModal('codeModal')" data-i18n="取消">取消</button>
-      <button class="btn btn-primary" onclick="
-        const lang = document.getElementById('codeLangSelect').value;
-        const hasLn = document.getElementById('codeLineNumbersCheck').checked;
-        const lines = document.getElementById('codeLinesInput').value.trim();
-        let args = lang;
-        if (hasLn) args += ' line-numbers';
-        if (lines) args += ` lines=${lines}`;
-        LuoguEditor.insertAtCursor(`\n\n\`\`\`${args}\n// 在此编写代码\n\`\`\`\n\n`);
-        LuoguEditor.closeModal('codeModal');
-      " data-i18n="插入代码块">插入代码块</button>
+      <button class="btn" data-luogu-click="closeModal" data-luogu-args="[&quot;codeModal&quot;]" data-i18n="取消">取消</button>
+      <button class="btn btn-primary" data-luogu-click="insertCodeFromModal" data-luogu-args="[]" data-i18n="插入代码块">插入代码块</button>
     </div>
   </div>
 </div>
@@ -718,7 +694,7 @@
   <div class="modal-dialog">
     <div class="modal-header">
       <h3 class="modal-title" data-i18n="🔗 插入超链接">🔗 插入超链接</h3>
-      <button class="modal-close-btn" onclick="LuoguEditor.closeModal('linkModal')">&times;</button>
+      <button class="modal-close-btn" data-luogu-click="closeModal" data-luogu-args="[&quot;linkModal&quot;]">&times;</button>
     </div>
     <div class="modal-body">
       <div class="form-group">
@@ -731,13 +707,8 @@
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn" onclick="LuoguEditor.closeModal('linkModal')" data-i18n="取消">取消</button>
-      <button class="btn btn-primary" onclick="
-        const text = document.getElementById('linkTextInput').value.trim() || '链接';
-        const url = document.getElementById('linkUrlInput').value.trim() || 'https://';
-        LuoguEditor.insertAtCursor(`[${text}](${url})`);
-        LuoguEditor.closeModal('linkModal');
-      " data-i18n="插入链接">插入链接</button>
+      <button class="btn" data-luogu-click="closeModal" data-luogu-args="[&quot;linkModal&quot;]" data-i18n="取消">取消</button>
+      <button class="btn btn-primary" data-luogu-click="insertLinkFromModal" data-luogu-args="[]" data-i18n="插入链接">插入链接</button>
     </div>
   </div>
 </div>
@@ -747,7 +718,7 @@
   <div class="modal-dialog">
     <div class="modal-header">
       <h3 class="modal-title" data-i18n="🖼️ 插入图片">🖼️ 插入图片</h3>
-      <button class="modal-close-btn" onclick="LuoguEditor.closeModal('imageModal')">&times;</button>
+      <button class="modal-close-btn" data-luogu-click="closeModal" data-luogu-args="[&quot;imageModal&quot;]">&times;</button>
     </div>
     <div class="modal-body">
       <div class="form-group">
@@ -760,15 +731,8 @@
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn" onclick="LuoguEditor.closeModal('imageModal')" data-i18n="取消">取消</button>
-      <button class="btn btn-primary" onclick="
-        const alt = document.getElementById('imageAltInput').value.trim() || '图片';
-        const url = document.getElementById('imageUrlInput').value.trim();
-        if (url) {
-          LuoguEditor.insertAtCursor(`![${alt}](${url})`);
-          LuoguEditor.closeModal('imageModal');
-        }
-      " data-i18n="插入图片">插入图片</button>
+      <button class="btn" data-luogu-click="closeModal" data-luogu-args="[&quot;imageModal&quot;]" data-i18n="取消">取消</button>
+      <button class="btn btn-primary" data-luogu-click="insertImageFromModal" data-luogu-args="[]" data-i18n="插入图片">插入图片</button>
     </div>
   </div>
 </div>
@@ -778,14 +742,14 @@
   <div class="modal-dialog">
     <div class="modal-header">
       <h3 class="modal-title" data-i18n="🛡️ 洛谷排版规范检查报告">🛡️ 洛谷排版规范检查报告</h3>
-      <button class="modal-close-btn" onclick="LuoguEditor.closeModal('linterModal')">&times;</button>
+      <button class="modal-close-btn" data-luogu-click="closeModal" data-luogu-args="[&quot;linterModal&quot;]">&times;</button>
     </div>
     <div class="modal-body" id="linterReportBody">
       <p data-i18n="正在分析文档排版规范……">正在分析文档排版规范……</p>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-success" onclick="LuoguEditor.autoFixSpacing(); LuoguEditor.closeModal('linterModal');" data-i18n="⚡ 一键修复排版规范">⚡ 一键修复排版规范</button>
-      <button class="btn" onclick="LuoguEditor.closeModal('linterModal')" data-i18n="关闭">关闭</button>
+      <button class="btn btn-success" data-luogu-click="autoFixAndCloseLinter" data-luogu-args="[]" data-i18n="⚡ 一键修复排版规范">⚡ 一键修复排版规范</button>
+      <button class="btn" data-luogu-click="closeModal" data-luogu-args="[&quot;linterModal&quot;]" data-i18n="关闭">关闭</button>
     </div>
   </div>
 </div>
@@ -795,7 +759,7 @@
   <div class="modal-dialog modal-dialog-large">
     <div class="modal-header">
       <h3 class="modal-title" data-i18n="📖 洛谷官方题解规范与 Markdown / LaTeX 速查手册">📖 洛谷官方题解规范与 Markdown / LaTeX 速查手册</h3>
-      <button class="modal-close-btn" onclick="LuoguEditor.closeModal('helpModal')">&times;</button>
+      <button class="modal-close-btn" data-luogu-click="closeModal" data-luogu-args="[&quot;helpModal&quot;]">&times;</button>
     </div>
     <div class="modal-body" style="font-size: 13px; line-height: 1.75;">
       
@@ -1003,7 +967,7 @@
       </ul>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-primary" onclick="LuoguEditor.closeModal('helpModal')" data-i18n="知道了">知道了</button>
+      <button class="btn btn-primary" data-luogu-click="closeModal" data-luogu-args="[&quot;helpModal&quot;]" data-i18n="知道了">知道了</button>
     </div>
   </div>
 </div>

@@ -1,5 +1,5 @@
 /**
- * One version, written down in three places — check they still agree.
+ * One version, written down in four files (five version fields) — check they agree.
  *
  * The version is not cosmetic here: the tag names every release asset, CI derives
  * the installer file names from it, and Tauri bakes its own copy into the bundles
@@ -7,13 +7,16 @@
  * labelled with a version that never existed, and nothing else would notice.
  *
  *   node scripts/check-versions.js        # 不一致时以退出码 1 失败
+ *
+ * package-lock.json 也必须同步；否则 `npm ci` 可能使用另一个版本的元数据，
+ * 即使 package.json 和 Tauri 配置看起来一致。
  */
 const fs = require('fs');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
 
-/** The three files that each carry the version, and how to read it out of each. */
+/** The files that each carry the version, and how to read it out of each. */
 const sources = [
   {
     file: 'package.json',
@@ -21,6 +24,10 @@ const sources = [
   },
   {
     file: 'desktop/src-tauri/tauri.conf.json',
+    read: (text) => JSON.parse(text).version,
+  },
+  {
+    file: 'package-lock.json',
     read: (text) => JSON.parse(text).version,
   },
   {
@@ -37,6 +44,14 @@ const sources = [
 const found = sources.map(({ file, read }) => {
   const text = fs.readFileSync(path.join(root, file), 'utf8');
   return { file, version: read(text) };
+});
+
+// npm lockfiles carry the root package version twice. Check the nested copy too;
+// updating only the top-level field would leave `npm ci` with stale metadata.
+const lock = JSON.parse(fs.readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
+found.push({
+  file: 'package-lock.json#packages[""].version',
+  version: lock.packages?.['']?.version,
 });
 
 const missing = found.filter((f) => !f.version);

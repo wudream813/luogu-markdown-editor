@@ -1285,7 +1285,7 @@
       });
 
       const copyBtn = `
-        <button class="luogu-code-copy-btn" onclick="copyCodeBlock(this)" title="复制代码">
+        <button class="luogu-code-copy-btn" data-preview-action="copy-code" title="复制代码">
           <svg viewBox="0 0 24 24" class="copy-icon" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
           <span class="copy-text">复制</span>
         </button>
@@ -1599,7 +1599,7 @@
           const content = finalMatch ? finalMatch[2] : body;
           inner = `
             <label class="luogu-checkbox-label">
-              <input type="checkbox" class="luogu-task-checkbox" data-task-index="${it.taskIdx}" ${it.taskChecked ? 'checked' : ''} onchange="toggleTaskCheckbox(this)" />
+              <input type="checkbox" class="luogu-task-checkbox" data-task-index="${it.taskIdx}" data-preview-action="toggle-task" ${it.taskChecked ? 'checked' : ''} />
               <span class="luogu-checkbox-custom"></span>
               <span class="luogu-task-text">${this.renderInline(content)}</span>
             </label>
@@ -1726,7 +1726,7 @@
                   </a>
                 </div>
                 <div class="luogu-bilibili-player-wrapper">
-                  <button type="button" class="luogu-bilibili-facade" data-src="${escapeHtml(sanitizeUrl(bili.iframeUrl))}" onclick="loadBilibiliPlayer(this)" aria-label="播放 Bilibili 视频 ${escapeHtml(bili.label)}">
+                  <button type="button" class="luogu-bilibili-facade" data-src="${escapeHtml(sanitizeUrl(bili.iframeUrl))}" data-preview-action="load-bilibili" aria-label="播放 Bilibili 视频 ${escapeHtml(bili.label)}">
                     <span class="luogu-bilibili-play-icon" aria-hidden="true">
                       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
                     </span>
@@ -1739,7 +1739,7 @@
         } else {
           // Normal image
           const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
-          mediaHtml = `<span class="luogu-img-wrapper"><img src="${escapeHtml(sanitizeUrl(rawTarget))}" alt="${escapeHtml(alt)}"${titleAttr} class="luogu-img" loading="lazy" onerror="this.classList.add('luogu-img-error'); this.alt='[图片加载失败: ' + this.alt + ']';" /></span>`;
+          mediaHtml = `<span class="luogu-img-wrapper"><img src="${escapeHtml(sanitizeUrl(rawTarget))}" alt="${escapeHtml(alt)}"${titleAttr} class="luogu-img" loading="lazy" data-preview-action="image-error" /></span>`;
         }
 
         const id = `LUOGUMEDIATOKEN${mediaTokens.length}END`;

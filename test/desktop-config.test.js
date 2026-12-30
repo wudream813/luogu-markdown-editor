@@ -149,3 +149,20 @@ test('面板图标不得依赖任何外部资源', () => {
   assert.ok(!/@font-face/.test(src), '图标不能靠图标字体，必须是内联 SVG');
   assert.ok(!/@import/.test(src) && !/url\(/.test(src), '不应引入外部样式');
 });
+
+test('persisted scope is registered after the filesystem plugin', () => {
+  const cargo = read('desktop/src-tauri/Cargo.toml');
+  assert.match(cargo, /tauri-plugin-persisted-scope\s*=/, '缺少持久作用域插件依赖');
+  const rust = read('desktop/src-tauri/src/main.rs');
+  const fs = rust.indexOf('tauri_plugin_fs::init()');
+  const persisted = rust.indexOf('tauri_plugin_persisted_scope::init()');
+  assert.ok(fs >= 0 && persisted > fs, 'fs 必须先于 persisted-scope 注册');
+});
+
+test('desktop CSP blocks inline handlers and permits Tauri script hashes', () => {
+  const csp = readJson('desktop/src-tauri/tauri.conf.json').app.security.csp;
+  assert.strictEqual(csp['script-src-attr'], "'none'");
+  assert.ok(!/unsafe-inline/.test(csp['script-src']), '不能用 unsafe-inline 替代脚本哈希');
+  assert.ok(csp['script-src'].includes("'self'"), 'Tauri 需要保留 self 并在构建时加入哈希');
+  assert.ok(csp['connect-src'].includes('blob:'), 'PNG 导出需要读取 blob 下载');
+});

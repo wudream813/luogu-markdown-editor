@@ -26,8 +26,21 @@ jobs:
       - name: Run tests before publishing
         run: node --test test/
 
+      - name: Version numbers must agree
+        run: node scripts/check-versions.js
+
       - name: Build the single-file editor
         run: node build-standalone.js
+
+      - name: Install Playwright for release security checks
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+
+      - name: Run browser security and export regressions
+        run: |
+          node test-browser/xss.test.js
+          node test-browser/export.test.js
 
       - name: Verify the artifact is self-contained
         run: |

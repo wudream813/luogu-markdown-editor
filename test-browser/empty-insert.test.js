@@ -37,13 +37,13 @@ const path = require('path');
       ck(await p.locator('#previewContent ' + selector).first().isVisible(), '立即显示真实渲染预览：' + selector);
     };
     await empty();
-    await p.click('[onclick="LuoguEditor.insertBold()"]');
+    await p.click('[data-luogu-click="insertBold"]');
     await valid('strong');
     await p.evaluate(() => LuoguEditor.undo());
     ck(await p.evaluate(() => LuoguEditor.getContent() === '' && LuoguEditor.workspace.docs.length === 1), '一次撤销回到空草稿，不恢复已关闭文档');
     await p.evaluate(() => LuoguEditor.redo());
     await valid('strong');
-    await p.click('[onclick="LuoguEditor.insertMathBlock()"]');
+    await p.click('[data-luogu-click="insertMathBlock"]');
     await valid('.katex');
     await p.evaluate(() => { LuoguEditor.workspace.newTab(); LuoguEditor.workspace.activate(0); });
     ck(await p.locator('#previewContent .katex').count() > 0, '切走再切回不丢插入内容');
@@ -57,16 +57,16 @@ const path = require('path');
       await p.evaluate(() => LuoguI18n.setLang('zh'));
     }
     await empty();
-    await p.click('[onclick="LuoguEditor.openModal(\'codeModal\')"]');
+    await p.click('[data-luogu-click="openModal"][data-luogu-args*="codeModal"]');
     ck(await p.evaluate(() => LuoguEditor.workspace.docs.length === 0), '打开插入面板不提前创建草稿');
     await p.click('#codeModal .modal-footer .btn:not(.btn-primary)');
     ck(await p.evaluate(() => LuoguEditor.workspace.docs.length === 0), '取消插入不创建草稿');
-    await p.click('[onclick="LuoguEditor.openModal(\'codeModal\')"]');
+    await p.click('[data-luogu-click="openModal"][data-luogu-args*="codeModal"]');
     await p.click('#codeModal .modal-footer .btn-primary');
     await valid('pre code');
     for (const [method, selector] of [['insertUnorderedList', 'ul'], ['insertHR', 'hr'], ['insertMathInline', '.katex']]) {
       await empty();
-      await p.click(`[onclick="LuoguEditor.${method}()"]`);
+      await p.click(`[data-luogu-click="${method}"]`);
       await valid(selector);
     }
     for (const lang of ['zh', 'en']) {

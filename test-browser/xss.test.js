@@ -54,18 +54,12 @@ const VECTORS = [
     await p.waitForTimeout(280);
     const r = await p.evaluate(()=>({
       fired: window.__x===1,
-      // any live event-handler attribute or script tag that survived into the DOM
-      // The renderer legitimately emits a few fixed inline handlers of its own
-      // (copy button, image-error fallback, bilibili lazy-load). Those are static
-      // strings in the source, never attacker input, so match them exactly and
-      // flag only handlers whose VALUE is not one of them.
-      handlers: (()=>{ const OK=[
-          'copyCodeBlock(this)','loadBilibiliPlayer(this)',
-          "this.classList.add('luogu-img-error'); this.alt='[图片加载失败: ' + this.alt + ']';"];
-        const out=[];
+      // No event-handler attributes are emitted by the renderer. This is stricter
+      // than merely checking their values: a future inline handler would also be
+      // blocked by the CSP, but should be caught here before deployment.
+      handlers: (()=>{ const out=[];
         document.querySelectorAll('#previewContent *').forEach(e=>{
           [...e.attributes].filter(a=>/^on/i.test(a.name))
-            .filter(a=>!OK.includes(a.value.trim()))
             .forEach(a=>out.push(e.tagName+' '+a.name+'="'+a.value.slice(0,80)+'"'));
         }); return out; })(),
       scripts: document.querySelectorAll('#previewContent script').length,
@@ -123,6 +117,10 @@ const VECTORS = [
 
   checkExport(typeof exported === 'string' && exported.length > 1000,
     '导出 HTML 捕获成功');
+  checkExport(/<meta[^>]+Content-Security-Policy[^>]+script-src 'sha256-/i.test(exported || ''),
+    '导出 HTML 使用内联脚本哈希 CSP');
+  checkExport(!/script-src[^;]*unsafe-inline/i.test(exported || ''),
+    '导出 HTML 的 script-src 不含 unsafe-inline');
   checkExport(!/<\/style>\s*<script[^>]*>window\.__exportXss/i.test(exported || ''),
     '导出的样式块内不含原始 </style> 逃逸');
 

@@ -179,7 +179,7 @@ const { chromium } = require('playwright');
       '插入的标记能被解析器识别');
 
     for (const fn of ['insertPagination', 'insertPageHeader', 'insertPageFooter']) {
-      ck(await p.evaluate((x) => !!document.querySelector(`[onclick*="${x}"]`), fn),
+      ck(await p.evaluate((x) => !!document.querySelector(`[data-luogu-click="${x}"]`), fn),
         `工具栏存在 ${fn} 入口`);
     }
   }
@@ -241,7 +241,7 @@ const { chromium } = require('playwright');
     ck(await p.evaluate(() => !document.documentElement.classList.contains('print-noi')),
       '主题类已清理');
     ck(await p.evaluate(() => typeof LuoguEditor.printDocument === 'function'
-      && !!document.querySelector('[onclick*="printDocument(\'noi\')"]')),
+      && !!document.querySelector('[data-luogu-args*="noi"]')),
       '导出菜单有 NOI 风格入口');
   }
 
@@ -271,10 +271,10 @@ const { chromium } = require('playwright');
     ck(t.headers.length === 3 && t.headers.every((h) => /CSP-J 2025/.test(h)),
       '每个区块都有自己的页眉', JSON.stringify(t.headers));
     ck(!t.raw, '模板标记未以原文泄漏');
-    ck(await p.evaluate(() => !!document.querySelector('[onclick*="cspj2025"]')),
+    ck(await p.evaluate(() => !!document.querySelector('[data-luogu-args*="cspj2025"]')),
       '模板菜单有 CSP-J 2025 入口');
     // The removed "整套" button must be gone from both the menu and the API.
-    ck(await p.evaluate(() => !document.querySelector('[onclick*="insertPageSection"]')
+    ck(await p.evaluate(() => !document.querySelector('[data-luogu-click="insertPageSection"]')
       && typeof LuoguEditor.insertPageSection === 'undefined'),
       '「分页+页眉+页脚（整套）」按钮与方法均已移除');
   }

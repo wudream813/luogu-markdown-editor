@@ -191,7 +191,7 @@ test('web beforeunload flushes the tab snapshot first and skips the warning when
 
   const saved = {};
   global.localStorage = {
-    getItem: () => null,
+    getItem: (key) => Object.prototype.hasOwnProperty.call(saved, key) ? saved[key] : null,
     setItem: (key, value) => { saved[key] = value; },
   };
   try {

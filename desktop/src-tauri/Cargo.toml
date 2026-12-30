@@ -7,19 +7,23 @@ edition = "2021"
 rust-version = "1.77.2"
 
 [build-dependencies]
-tauri-build = { version = "2", features = [] }
+tauri-build = { version = "=2.3.1", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "=2.6.2", features = [] }
 # Double-clicking a .md while the editor is already running must forward the
 # path to that instance instead of opening a second window/process.
+# The lockfile selects the Rust-1.77.2-compatible 2.x release.
 tauri-plugin-single-instance = "2"
-tauri-plugin-dialog = "2"
-tauri-plugin-fs = "2"
+tauri-plugin-dialog = "=2.3.0"
+tauri-plugin-fs = "=2.4.0"
+# Restore scopes chosen through the native dialog/file association after restart.
+# Keep this after tauri-plugin-fs: persisted-scope extends the fs scope.
+tauri-plugin-persisted-scope = { version = "=2.3.0", features = ["protocol-asset"] }
 # Only for one command: "reveal in file manager". The capabilities file grants just
 # that permission, not the plugin's default set — the editor has no business opening
 # arbitrary URLs through the OS.
-tauri-plugin-opener = "2"
+tauri-plugin-opener = "=2.4.0"
 
 [profile.release]
 # The editor is one big HTML file; the Rust side is a thin shell, so optimise the

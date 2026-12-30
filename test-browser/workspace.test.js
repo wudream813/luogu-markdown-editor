@@ -28,11 +28,11 @@ const { chromium } = require('playwright');
   const src = () => p.evaluate(() => document.getElementById('editorTextarea').value);
 
   // ---- toolbar list buttons ---------------------------------------------------
-  ck(await p.evaluate(() => !!document.querySelector('[onclick*="insertUnorderedList"]')),
+  ck(await p.evaluate(() => !!document.querySelector('[data-luogu-click="insertUnorderedList"]')),
     '工具栏有无序列表按钮');
-  ck(await p.evaluate(() => !!document.querySelector('[onclick*="insertOrderedList"]')),
+  ck(await p.evaluate(() => !!document.querySelector('[data-luogu-click="insertOrderedList"]')),
     '工具栏有有序列表按钮');
-  ck(await p.evaluate(() => !!document.querySelector('[onclick*="insertTaskList"]')),
+  ck(await p.evaluate(() => !!document.querySelector('[data-luogu-click="insertTaskList"]')),
     '工具栏有任务列表按钮');
 
   for (const [fn, re, label] of [

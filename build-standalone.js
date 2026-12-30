@@ -25,6 +25,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const baseDir = __dirname;
 const outPath = path.resolve(baseDir, process.argv[2] || 'LuoguMarkdownEditor.html');
@@ -121,6 +122,36 @@ function build() {
       return `  <script>${escapeScript(js)}</script>`;
     }
   );
+
+  // ---- CSP for the now-inlined scripts ----
+  // A file:// page has no useful 'self' script source for inline code. Hash the
+  // exact script text instead of weakening the policy with 'unsafe-inline'.
+  const scriptHashes = [];
+  html = html.replace(/<script>([\s\S]*?)<\/script>/gi, (tag, source) => {
+    scriptHashes.push(
+      "'sha256-" + crypto.createHash('sha256').update(source.replace(/\r\n?/g, '\n'), 'utf8').digest('base64') + "'"
+    );
+    return tag;
+  });
+  if (scriptHashes.length !== inlinedScripts.length) {
+    throw new Error(`CSP script hash count mismatch: ${scriptHashes.length} !== ${inlinedScripts.length}`);
+  }
+  html = html.replace(
+    /<meta\s+http-equiv=["']Content-Security-Policy["']\s+content="([^"]*)"[^>]*>/i,
+    (tag, policy) => {
+      if (!/script-src\s+'self'/.test(policy)) return tag;
+      const next = policy.replace(/script-src\s+'self'/, `script-src ${scriptHashes.join(' ')}`);
+      return tag.replace(policy, next.replace(/&/g, '&amp;').replace(/"/g, '&quot;'));
+    }
+  );
+
+  const cspMeta = html.match(/<meta\s+http-equiv=["']Content-Security-Policy["']\s+content="([^"]*)"[^>]*>/i);
+  if (!cspMeta || !cspMeta[1].includes(`script-src ${scriptHashes.join(' ')}`)) {
+    throw new Error('standalone CSP does not contain every inline script hash');
+  }
+  if (/script-src\s+'self'/.test(cspMeta[1])) {
+    throw new Error('standalone CSP still permits unhashed inline scripts');
+  }
 
   // ---- Sanity checks: the artifact must be genuinely self-contained ----
   const leftoverLink = html.match(/<link\b[^>]*\brel=["']stylesheet["'][^>]*>/i);

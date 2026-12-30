@@ -265,7 +265,7 @@ luogu-markdown-editor/
 │   └── src-tauri/             # Rust 侧：便携模式、窗口配置、安装包配置
 ├── scripts/
 │   ├── stage-desktop-frontend.js # 把构建产物 stage 成桌面版前端
-│   ├── bump-version.js        # 一次改齐三个文件的版本号
+│   ├── bump-version.js        # 一次改齐四个文件（五个字段）的版本号
 │   └── check-versions.js      # 校验版本号一致（CI 会跑）
 ├── test/                      # Node 内置测试（解析器 / 排版）
 ├── test-browser/              # Playwright 套件，针对构建产物在真实浏览器里跑
@@ -298,13 +298,13 @@ npm run build              # 本机出安装包
 
 ### 发布新版本
 
-版本号写在**三个文件**里：`package.json`、`desktop/src-tauri/tauri.conf.json`、
-`desktop/src-tauri/Cargo.toml`。它不只是个标注——tag 决定 Release 资产名，CI 用它
-给安装包命名，Tauri 还会把自己的那份烙进安装包信息里。所以 CI 会校验三者一致
-（`node scripts/check-versions.js`），不一致直接红。
+版本号写在**四个文件**里：`package.json`、`package-lock.json`（顶层和根包两个字段）、
+`desktop/src-tauri/tauri.conf.json`、`desktop/src-tauri/Cargo.toml`。它不只是个标注——
+tag 决定 Release 资产名，CI 用它给安装包命名，Tauri 还会把自己的那份烙进安装包信息里。
+所以 CI 会校验所有字段一致（`node scripts/check-versions.js`），不一致直接红。
 
 ```bash
-node scripts/bump-version.js 1.34.0   # 一次改齐三处，其余字节不动
+node scripts/bump-version.js 1.34.0   # 一次改齐所有版本字段，其余字节不动
 git add -A && git commit -m "v1.34.0: 这一版做了什么"
 git tag v1.34.0
 git push origin main --tags

@@ -77,6 +77,6 @@ jobs:
           node build-standalone.js
           node scripts/stage-desktop-frontend.js
 
-      - name: Check that the Tauri backend compiles
+      - name: Check that the Tauri backend compiles with the locked dependencies
         working-directory: desktop/src-tauri
-        run: cargo check
+        run: cargo check --locked

@@ -21,7 +21,23 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": {
+        "default-src": "'self' customprotocol: asset: tauri: http://tauri.localhost",
+        "script-src": "'self'",
+        "script-src-attr": "'none'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' asset: http://asset.localhost data: blob: https:",
+        "font-src": "'self' asset: http://asset.localhost data:",
+        "connect-src": "'self' ipc: http://ipc.localhost https: blob:",
+        "media-src": "'self' asset: http://asset.localhost data: blob: https:",
+        "frame-src": "https://player.bilibili.com",
+        "object-src": "'none'",
+        "base-uri": "'none'",
+        "form-action": "'self'",
+        "manifest-src": "'self' data:",
+        "worker-src": "'self' blob:"
+      },
+      "dangerousDisableAssetCspModification": ["style-src"]
     }
   },
   "bundle": {

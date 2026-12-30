@@ -18,7 +18,10 @@ const safeStorage = {
     try {
       if (typeof localStorage !== 'undefined' && localStorage) {
         localStorage.setItem(key, val);
-        return true;
+        // setItem() can be swallowed by a privacy/quota adapter without throwing.
+        // Verify the durable value before reporting an autosave as successful.
+        if (typeof localStorage.getItem !== 'function') return false;
+        return localStorage.getItem(key) === String(val);
       }
       return false;
     } catch (e) {
@@ -209,6 +212,7 @@ const safeStorage = {
     }
 
     bindEvents() {
+      bindActionDelegation();
       // 设置页按 Esc 关掉。别的弹窗没这个待遇：它们大多是"再点一下就去做事"的插入
       // 面板，而设置页是用户会停留、改完就想走的地方。
       document.addEventListener('keydown', (e) => {
@@ -267,6 +271,34 @@ const safeStorage = {
         if (this.isEchoScroll(this.previewEl)) return;
         this.syncScroll('preview');
       });
+
+      // Preview controls are delegated instead of emitted as onclick/onchange/
+      // onerror attributes. Delegation survives patchPreview() replacing a subtree
+      // and works under a script-src 'self' Content-Security-Policy.
+      this.previewEl.addEventListener('click', (event) => {
+        const control = event.target && event.target.closest
+          ? event.target.closest('[data-preview-action]') : null;
+        if (!control || !this.previewEl.contains(control)) return;
+        const action = control.getAttribute('data-preview-action');
+        if (action === 'copy-code') this.copyCode(control);
+        else if (action === 'load-bilibili' && global.loadBilibiliPlayer) {
+          global.loadBilibiliPlayer(control);
+        }
+      });
+      this.previewEl.addEventListener('change', (event) => {
+        const control = event.target;
+        if (control && control.getAttribute
+            && control.getAttribute('data-preview-action') === 'toggle-task') {
+          this.toggleTask(control);
+        }
+      });
+      // Error events do not bubble, so use the capture phase for image fallbacks.
+      this.previewEl.addEventListener('error', (event) => {
+        const image = event.target;
+        if (!image || !image.classList || !image.classList.contains('luogu-img')) return;
+        image.classList.add('luogu-img-error');
+        image.alt = `[图片加载失败: ${image.alt}]`;
+      }, true);
 
       // Keyboard shortcuts and LaTeX editing assists.
       this.textarea.addEventListener('keydown', (e) => this.handleKeyDown(e));
@@ -1963,32 +1995,37 @@ const safeStorage = {
       this._saveDraftNow();
     }
 
-    _saveDraftNow() {
+    _saveDraftNow(options) {
+      const updateStatus = !options || options.updateStatus !== false;
       const content = this.getContent();
       const ok = safeStorage.setItem('luogu_editor_draft', content);
-      const saveStatus = document.getElementById('saveStatusIndicator');
+      const saveStatus = typeof document !== 'undefined'
+        ? document.getElementById('saveStatusIndicator') : null;
 
       if (!ok) {
         // A failed write is the one case the user MUST know about — otherwise the
         // "已自动保存" label is an outright lie and the draft is lost on refresh.
-        if (saveStatus) {
-          saveStatus.innerText = T('⚠ 自动保存失败，请手动导出！');
-          saveStatus.classList.add('save-failed');
+        if (updateStatus) {
+          if (saveStatus) {
+            saveStatus.innerText = T('⚠ 自动保存失败，请手动导出！');
+            saveStatus.classList.add('save-failed');
+          }
+          if (!this._saveFailWarned) {
+            this._saveFailWarned = true;
+            this.showToast(T('本地自动保存失败（存储空间不足或被浏览器禁用），请使用 Ctrl+S 手动保存文件！'), 'error');
+          }
         }
-        if (!this._saveFailWarned) {
-          this._saveFailWarned = true;
-          this.showToast(T('本地自动保存失败（存储空间不足或被浏览器禁用），请使用 Ctrl+S 手动保存文件！'), 'error');
-        }
-        return;
+        return false;
       }
 
       this._saveFailWarned = false;
-      if (saveStatus) {
+      if (updateStatus && saveStatus) {
         saveStatus.classList.remove('save-failed');
         const now = new Date();
         const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
         saveStatus.innerText = T('已自动保存 ({a})', { a: timeStr });
       }
+      return true;
     }
 
     // Get & Set content
@@ -2940,6 +2977,59 @@ const safeStorage = {
       container.innerHTML = html;
     }
 
+    insertCalloutFromModal() {
+      const type = document.getElementById('calloutTypeSelect').value;
+      const title = document.getElementById('calloutTitleInput').value;
+      const isOpen = document.getElementById('calloutOpenCheck').checked;
+      this.insertCallout(type, title, isOpen);
+      this.closeModal('calloutModal');
+    }
+
+    insertEpigraphFromModal() {
+      const author = document.getElementById('epigraphAuthorInput').value;
+      const content = document.getElementById('epigraphContentInput').value;
+      this.insertEpigraph(author, content);
+      this.closeModal('epigraphModal');
+    }
+
+    insertBilibiliFromModal() {
+      const id = document.getElementById('bilibiliIdInput').value.trim();
+      if (!id) return;
+      this.insertBilibili(id);
+      this.closeModal('bilibiliModal');
+    }
+
+    insertCodeFromModal() {
+      const lang = document.getElementById('codeLangSelect').value;
+      const hasLn = document.getElementById('codeLineNumbersCheck').checked;
+      const lines = document.getElementById('codeLinesInput').value.trim();
+      let args = lang;
+      if (hasLn) args += ' line-numbers';
+      if (lines) args += ` lines=${lines}`;
+      this.insertAtCursor(`\n\n\`\`\`${args}\n// 在此编写代码\n\`\`\`\n\n`);
+      this.closeModal('codeModal');
+    }
+
+    insertLinkFromModal() {
+      const text = document.getElementById('linkTextInput').value.trim() || '链接';
+      const url = document.getElementById('linkUrlInput').value.trim() || 'https://';
+      this.insertAtCursor(`[${text}](${url})`);
+      this.closeModal('linkModal');
+    }
+
+    insertImageFromModal() {
+      const alt = document.getElementById('imageAltInput').value.trim() || '图片';
+      const url = document.getElementById('imageUrlInput').value.trim();
+      if (!url) return;
+      this.insertAtCursor(`![${alt}](${url})`);
+      this.closeModal('imageModal');
+    }
+
+    autoFixAndCloseLinter() {
+      this.autoFixSpacing();
+      this.closeModal('linterModal');
+    }
+
     closeModal(modalId) {
       const modal = document.getElementById(modalId);
       if (modal) modal.classList.remove('active');
@@ -2974,11 +3064,11 @@ const safeStorage = {
           const tag = isHeader ? 'th' : 'td';
           html += `
             <${tag}>
-              <input type="text" class="grid-cell-input" value="${escapeHtml(cell.text)}" onchange="LuoguEditor.updateTableCell(${r}, ${c}, this.value)" />
+              <input type="text" class="grid-cell-input" value="${escapeHtml(cell.text)}" data-table-row="${r}" data-table-col="${c}" />
               ${!isHeader ? `
                 <div class="grid-cell-tools">
-                  <button type="button" class="btn-mini" onclick="LuoguEditor.updateTableCell(${r}, ${c}, '^')" title="${T('向上合并 (^) {x}', { x: r > 0 ? '' : T('(不可用)') })}">^</button>
-                  <button type="button" class="btn-mini" onclick="LuoguEditor.updateTableCell(${r}, ${c}, '<')" title="${T('向左合并 (<) {x}', { x: c > 0 ? '' : T('(不可用)') })}">&lt;</button>
+                  <button type="button" class="btn-mini" data-table-merge="^" data-table-row="${r}" data-table-col="${c}" title="${T('向上合并 (^) {x}', { x: r > 0 ? '' : T('(不可用)') })}">^</button>
+                  <button type="button" class="btn-mini" data-table-merge="&lt;" data-table-row="${r}" data-table-col="${c}" title="${T('向左合并 (<) {x}', { x: c > 0 ? '' : T('(不可用)') })}">&lt;</button>
                 </div>
               ` : ''}
             </${tag}>
@@ -2988,6 +3078,19 @@ const safeStorage = {
       }
       html += '</table>';
       container.innerHTML = html;
+      container.querySelectorAll('.grid-cell-input').forEach((input) => {
+        input.addEventListener('change', () => this.updateTableCell(
+          Number(input.getAttribute('data-table-row')),
+          Number(input.getAttribute('data-table-col')), input.value,
+        ));
+      });
+      container.querySelectorAll('[data-table-merge]').forEach((button) => {
+        button.addEventListener('click', () => this.updateTableCell(
+          Number(button.getAttribute('data-table-row')),
+          Number(button.getAttribute('data-table-col')),
+          button.getAttribute('data-table-merge'),
+        ));
+      });
     }
 
     updateTableCell(r, c, val) {
@@ -3211,6 +3314,52 @@ const safeStorage = {
       }).catch(err => {
         this.showToast(T('复制失败: ') + err.message, 'error');
       });
+    }
+
+    /** Add a hash-based CSP to the single inline script in an exported document. */
+    async _withInlineScriptCsp(html) {
+      const sources = [];
+      html = html.replace(/<script>([\s\S]*?)<\/script>/gi, (tag, source) => {
+        sources.push(source);
+        return tag;
+      });
+      if (!sources.length) throw new Error('Exported document has no inline bootstrap script');
+      const hashes = [];
+      for (const source of sources) {
+        let digest;
+        // HTML parsers normalise CRLF/CR in script raw text before CSP hashing.
+        const scriptText = source.replace(/\r\n?/g, '\n');
+        if (global.crypto && global.crypto.subtle && typeof TextEncoder !== 'undefined') {
+          const bytes = new TextEncoder().encode(scriptText);
+          digest = new Uint8Array(await global.crypto.subtle.digest('SHA-256', bytes));
+        } else if (typeof require === 'function') {
+          // Node-based export tests do not necessarily expose Web Crypto on the
+          // mocked window. Use the same algorithm there, never a weaker policy.
+          digest = require('crypto').createHash('sha256').update(scriptText, 'utf8').digest();
+        } else {
+          throw new Error('This browser cannot create the exported document CSP hash');
+        }
+        const encoded = typeof Buffer !== 'undefined'
+          ? Buffer.from(digest).toString('base64')
+          : global.btoa(Array.from(digest, (byte) => String.fromCharCode(byte)).join(''));
+        hashes.push(`'sha256-${encoded}'`);
+      }
+      const policy = [
+        "default-src 'self'",
+        `script-src ${hashes.join(' ')}`,
+        "script-src-attr 'none'",
+        "style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data: blob: https:",
+        "font-src 'self' data:",
+        "connect-src 'none'",
+        "media-src 'self' data: blob: https:",
+        'frame-src https://player.bilibili.com',
+        "object-src 'none'",
+        "base-uri 'none'",
+        "form-action 'none'",
+      ].join('; ');
+      const meta = `  <meta http-equiv="Content-Security-Policy" content="${policy.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}">\n`;
+      return html.replace(/<head>/i, `<head>\n${meta}`);
     }
 
     // Export Standalone HTML (Ultra Polish & High Aesthetics)
@@ -3764,7 +3913,7 @@ const safeStorage = {
   </style>
 </head>
 <body>
-  <button class="toc-fab" id="tocFab" onclick="toggleToc()" aria-label="${T('目录')}" title="${T('目录')}">☰</button>
+  <button class="toc-fab" id="tocFab" data-export-action="toggle-toc" aria-label="${T('目录')}" title="${T('目录')}">☰</button>
   <nav class="article-toc" id="articleToc" aria-label="${T('目录')}" hidden>
     <div class="toc-title">${T('目录')}</div>
     <ul class="toc-list" id="tocList"></ul>
@@ -3779,8 +3928,8 @@ const safeStorage = {
           <span>${T('📐 {n} 个公式', { n: formulas })}</span>
         </div>
         <div class="action-bar">
-          <button class="action-btn" onclick="toggleTheme()" title="${T('切换亮暗主题')}">🌓 ${T('主题')}</button>
-          <button class="action-btn" onclick="copyFullContent()" title="${T('复制全文 Markdown')}">📋 ${T('复制')}</button>
+          <button class="action-btn" data-export-action="toggle-theme" title="${T('切换亮暗主题')}">🌓 ${T('主题')}</button>
+          <button class="action-btn" data-export-action="copy-content" title="${T('复制全文 Markdown')}">📋 ${T('复制')}</button>
         </div>
       </div>
     </div>
@@ -3821,6 +3970,27 @@ const safeStorage = {
       var toc = document.getElementById('articleToc');
       if (toc) toc.classList.toggle('is-open');
     }
+
+    // Exported documents use the same CSP-safe delegation model as the editor.
+    // Keep this script self-contained (the export is a single HTML file), but do
+    // not emit executable event-handler attributes into the document body.
+    document.addEventListener('click', function (event) {
+      var target = event.target && event.target.closest ? event.target.closest('[data-export-action], [data-preview-action]') : null;
+      if (!target) return;
+      var exportAction = target.getAttribute('data-export-action');
+      var previewAction = target.getAttribute('data-preview-action');
+      if (exportAction === 'toggle-toc') toggleToc();
+      else if (exportAction === 'toggle-theme') toggleTheme();
+      else if (exportAction === 'copy-content') copyFullContent();
+      else if (previewAction === 'copy-code') window.copyCodeBlock(target);
+      else if (previewAction === 'load-bilibili') loadBilibiliPlayer(target);
+    });
+    document.addEventListener('error', function (event) {
+      var image = event.target;
+      if (!image || !image.classList || !image.classList.contains('luogu-img')) return;
+      image.classList.add('luogu-img-error');
+      image.alt = '[图片加载失败: ' + image.alt + ']';
+    }, true);
 
     // Build the table of contents from the headings that are actually in the
     // document, then keep the current one marked while the reader scrolls.
@@ -3992,9 +4162,10 @@ const safeStorage = {
   <` + `/script>
 </body>
 </html>`;
+      const securedHtml = await this._withInlineScriptCsp(fullHtml);
 
       const fileName = `${title}.html`;
-      const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+      const blob = new Blob([securedHtml], { type: 'text/html;charset=utf-8' });
 
       // Prefer the File System Access API so the user can choose the save location
       // and rename the file (native "Save As" dialog). Fall back to a normal
@@ -4006,7 +4177,7 @@ const safeStorage = {
             types: [{ description: T('HTML 文档'), accept: { 'text/html': ['.html'] } }],
           });
           const writable = await handle.createWritable();
-          await writable.write(fullHtml);
+          await writable.write(securedHtml);
           await writable.close();
           this.showToast(T('已导出高颜值独立 HTML 文档！'), 'success');
           return;
@@ -4635,6 +4806,73 @@ const safeStorage = {
   function escapeJsString(str) {
     if (!str) return '';
     return str.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n');
+  }
+
+  // CSP-safe event delegation for the development shell. Inline onclick/onchange
+  // attributes are not allowed by the desktop/web Content-Security-Policy; the
+  // attributes below contain data, never JavaScript source, and are never eval'd.
+  let luoguActionDelegationBound = false;
+
+  function resolveLuoguAction(path) {
+    if (!/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(path)) return null;
+    const parts = path.split('.');
+    if (parts.some((part) => /^(?:__proto__|prototype|constructor)$/.test(part))) return null;
+    let owner = global.LuoguEditor;
+    if (!owner) return null;
+    for (let i = 0; i < parts.length - 1; i += 1) {
+      owner = owner[parts[i]];
+      if (!owner) return null;
+    }
+    const fn = owner[parts[parts.length - 1]];
+    return typeof fn === 'function' ? { owner, fn } : null;
+  }
+
+  function runLuoguAction(element, eventName) {
+    const path = element.getAttribute(`data-luogu-${eventName}`);
+    if (!path) return false;
+    let args = [];
+    const rawArgs = element.getAttribute('data-luogu-args');
+    if (rawArgs) {
+      try {
+        args = JSON.parse(rawArgs);
+        if (!Array.isArray(args)) args = [];
+      } catch (e) {
+        console.error('Invalid data-luogu-args value', e);
+        return false;
+      }
+    }
+    if (element.hasAttribute('data-luogu-value')) {
+      const kind = element.getAttribute('data-luogu-value');
+      let value = kind === 'checked' ? element.checked : element.value;
+      if (element.getAttribute('data-luogu-number') === 'true') value = Number(value);
+      args.push(value);
+    }
+    const action = resolveLuoguAction(path);
+    if (!action) {
+      console.error(`Unknown Luogu editor action: ${path}`);
+      return false;
+    }
+    action.fn.apply(action.owner, args);
+    return true;
+  }
+
+  function bindActionDelegation() {
+    if (luoguActionDelegationBound || typeof document === 'undefined'
+        || typeof document.addEventListener !== 'function') return;
+    luoguActionDelegationBound = true;
+    document.addEventListener('click', (event) => {
+      const target = event.target && event.target.closest
+        ? event.target.closest('[data-luogu-click]') : null;
+      if (!target) return;
+      event.preventDefault();
+      runLuoguAction(target, 'click');
+    });
+    document.addEventListener('change', (event) => {
+      const target = event.target && event.target.closest
+        ? event.target.closest('[data-luogu-change]') : null;
+      if (!target) return;
+      runLuoguAction(target, 'change');
+    });
   }
 
   // Instantiate global editor

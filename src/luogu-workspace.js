@@ -38,8 +38,12 @@
   const FORMAT_ON_SAVE_KEY = 'luogu_workspace_format_on_save';
   const COLLAPSED_KEY = 'luogu_workspace_collapsed';
   // 网页版没有磁盘可写，标签页只能自己记着——不然刷新一下全丢。
-  const WEB_DOCS_KEY = 'luogu_workspace_web_docs';
-  const WEB_DOCS_MAX = 2 * 1024 * 1024;   // localStorage 通常 5MB，留一半余量
+  const WEB_DOCS_KEY = 'luogu_workspace_web_docs'; // legacy full snapshot / small-payload compatibility
+  const WEB_MANIFEST_KEY = 'luogu_workspace_web_manifest';
+  const WEB_DOC_PREFIX = 'luogu_workspace_web_doc_';
+  // The legacy aggregate value is only a compatibility fallback. New writes use
+  // one value per tab, so the aggregate 2 MB ceiling no longer loses other tabs.
+  const WEB_DOCS_MAX = 2 * 1024 * 1024;
   const RECENT_KEY = 'luogu_editor_recent_files';
   const WIDTH_KEY = 'luogu_workspace_width';
   const WIDTH_DEFAULT = 240;
@@ -53,6 +57,10 @@
   // walk stops being instant and the result stops being readable anyway.
   const FILTER_MAX_NODES = 400;
   const FILTER_MAX_DEPTH = 8;
+  // A malformed symlink graph must not be able to hang the renderer. These are
+  // deliberately generous limits for real projects, but finite for hostile ones.
+  const TREE_MAX_DEPTH = 64;
+  const TREE_MAX_NODES = 2000;
 
   // ---- path helpers --------------------------------------------------------
   // Paths arrive from the host already in the OS's own style, so these all have to
@@ -67,36 +75,86 @@
   function parentOf(p) {
     const s = String(p).replace(/[\\/]+$/, '');
     if (!s) return '/';
-    if (/^[A-Za-z]:$/.test(s)) return s + '\\';        // "C:" -> "C:\"
+    if (/^[A-Za-z]:$/.test(s)) return s + '\\';        // "C:" -> "C:\\"
     const i = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
     if (i < 0) return s;
     if (i === 0) return s.slice(0, 1);                  // "/proj" -> "/"
     const head = s.slice(0, i);
-    if (/^[A-Za-z]:$/.test(head)) return head + '\\';   // "C:\x" -> "C:\"
+    if (/^[A-Za-z]:$/.test(head)) return head + '\\';   // "C:\\x" -> "C:\\"
     return head;
   }
 
-  /** Is `p` inside `dir` (or the same path)? Case-sensitive, like the host paths. */
+  /**
+   * Windows paths are case-insensitive, including drive-letter-only changes.
+   * Keep this test independent of the host running the tests: a Windows path is
+   * still a Windows path when a Linux unit test passes it to the workspace.
+   */
+  function isWinPath(p) {
+    const s = String(p);
+    return /^[A-Za-z]:/.test(s) || s.indexOf('\\') >= 0 || s.startsWith('//');
+  }
+
+  /** A comparison key, never a display value. Roots keep their trailing slash. */
+  function pathIdentity(p) {
+    const original = String(p);
+    let value = norm(original);
+    value = value.replace(/\/+$/, '');
+    if (!value && norm(original).startsWith('/')) value = '/';
+    return isWinPath(original) ? value.toLowerCase() : value;
+  }
+
+  /** Compare path identity without changing the path shown in the UI. */
+  function pathEquals(a, b) {
+    if (a === null || a === undefined || b === null || b === undefined) return false;
+    return pathIdentity(a) === pathIdentity(b);
+  }
+
+  /** Set membership for paths, with the same identity rules as pathEquals. */
+  function pathSetHas(set, path) {
+    if (!set) return false;
+    for (const candidate of set) if (pathEquals(candidate, path)) return true;
+    return false;
+  }
+
+  function pathSetDelete(set, path) {
+    if (!set) return false;
+    let removed = false;
+    for (const candidate of [...set]) {
+      if (pathEquals(candidate, path)) { set.delete(candidate); removed = true; }
+    }
+    return removed;
+  }
+
+  function pathIndexOf(list, path) {
+    return list.findIndex((candidate) => pathEquals(candidate, path));
+  }
+
+  /** Is `p` inside `dir` (or the same path)? */
   function isInside(p, dir) {
-    const a = norm(dir).replace(/\/+$/, '');
-    const b = norm(p);
+    if (p === null || p === undefined || dir === null || dir === undefined) return false;
+    const a = pathIdentity(dir);
+    const b = pathIdentity(p);
+    if (!a) return false;
+    if (a === '/') return b === '/' || b.startsWith('/');
+    // A drive root ("C:") needs the same boundary check as any other parent;
+    // a bare drive letter is not a prefix of "C:other" on Windows.
     return b === a || b.startsWith(a + '/');
   }
 
   /**
    * Rewrite a path that lived under `oldPrefix` so it now lives under `newPrefix`.
-   * Returns null when the path was not inside the moved subtree.
+   * Returns null when the path was not inside the moved subtree. Slicing uses the
+   * original spelling so a case-only Windows rename still updates every tab.
    */
   function rewritePath(p, oldPrefix, newPrefix) {
     if (!isInside(p, oldPrefix)) return null;
-    const rel = norm(p).slice(norm(oldPrefix).replace(/\/+$/, '').length).replace(/^\//, '');
+    const oldNorm = norm(oldPrefix).replace(/\/+$/, '') || '/';
+    const pNorm = norm(p);
+    const rel = pathEquals(p, oldPrefix)
+      ? ''
+      : pNorm.slice(oldNorm.length).replace(/^\/+/, '');
     if (!rel) return newPrefix;
     return joinPath(newPrefix, rel.split('/').join(sep(newPrefix)));
-  }
-
-  /** Windows-style path? Drives are case-insensitive there, and only there. */
-  function isWinPath(p) {
-    return /^[A-Za-z]:/.test(String(p)) || String(p).indexOf('\\') >= 0;
   }
 
   /** Characters no filesystem in play will accept. */
@@ -306,6 +364,9 @@
       this._ghost = null;
       this._webPersistTimer = null;
       this._webPersistPending = false;
+      this._webPersistWarned = false;
+      this._webRestoreIncomplete = false;
+      this._staleRecent = new Set();
       this._writeChains = new WeakMap(); // per-document serialization for file writes
       this.nativeDrop = false;    // 桌面版是否已接上 OS 原生拖放（见 _bindNativeDrop）
       this._unloadGuardBound = false;
@@ -447,50 +508,303 @@
       this._bindUnloadGuard();
       this._bindOpenedFiles();
       this._bindCloseGuard();
+      if (this._webRestoreIncomplete) {
+        this._toast(T('部分标签快照无法恢复，请手动导出后再试'), 'error');
+      }
       this.render();
       return true;
     }
 
     // ---- 网页版的标签页记忆 ---------------------------------------------------
 
-    _restoreWebDocs() {
+    _storageGet(key) {
       try {
-        const raw = global.localStorage && global.localStorage.getItem(WEB_DOCS_KEY);
-        const v = raw ? JSON.parse(raw) : null;
-        if (!Array.isArray(v) || !v.length) return null;
-        const docs = v
-          .filter((d) => d && typeof d.name === 'string' && typeof d.content === 'string')
-          .map((d) => ({ path: null, name: d.name, content: d.content, dirty: false }));
-        return docs.length ? docs : null;
+        return global.localStorage && typeof global.localStorage.getItem === 'function'
+          ? global.localStorage.getItem(key)
+          : null;
       } catch (e) { return null; }
+    }
+
+    _storageSet(key, value) {
+      try {
+        if (!global.localStorage || typeof global.localStorage.setItem !== 'function') return false;
+        global.localStorage.setItem(key, value);
+        // A quota error is not the only failure mode: some privacy modes accept a
+        // write and then silently discard it. Verify the value we actually need.
+        if (typeof global.localStorage.getItem !== 'function') return false;
+        const readback = global.localStorage.getItem(key);
+        // A missing or different value is not a successful durable write. Keep
+        // the unload warning alive instead of trusting setItem alone.
+        return readback === value;
+      } catch (e) { return false; }
+    }
+
+    _ensureDocId(d) {
+      if (!d.id) {
+        const random = global.crypto && typeof global.crypto.randomUUID === 'function'
+          ? global.crypto.randomUUID()
+          : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+        d.id = `tab-${random}`;
+      }
+      return d.id;
+    }
+
+    _webRecordKey(id, snapshot) {
+      // Keep the previous generation intact until its replacement is committed.
+      // Overwriting a fixed per-tab key would make an old manifest unreadable.
+      return WEB_DOC_PREFIX + (snapshot ? `${snapshot}-` : '') + id;
+    }
+
+    _webDocKey(d, snapshot) {
+      return this._webRecordKey(this._ensureDocId(d), snapshot);
+    }
+
+    _storageRemove(key) {
+      try {
+        if (!global.localStorage || typeof global.localStorage.removeItem !== 'function') return false;
+        global.localStorage.removeItem(key);
+        return this._storageGet(key) === null;
+      } catch (e) { return false; }
+    }
+
+    _writeWebJson(key, value) {
+      let text;
+      try { text = JSON.stringify(value); } catch (e) { return false; }
+      return this._storageSet(key, text);
+    }
+
+    _readWebJson(key) {
+      const raw = this._storageGet(key);
+      if (raw === null || raw === undefined) return { missing: true, value: null };
+      try { return { missing: false, value: JSON.parse(raw) }; }
+      catch (e) { return { missing: false, value: null, invalid: true }; }
+    }
+
+    _newWebSnapshotId() {
+      const random = global.crypto && typeof global.crypto.randomUUID === 'function'
+        ? global.crypto.randomUUID()
+        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      return `snapshot-${random}`;
+    }
+
+    _restoreWebDocs() {
+      if (!global.localStorage) return null;
+      let partial = null;
+      let incomplete = false;
+
+      // A manifest is a commit record. Every record must belong to the same
+      // generation; otherwise an interrupted write can mix old and new tabs.
+      // Version 1 is accepted so snapshots from the first per-tab implementation
+      // remain readable; version 2 adds the generation tag.
+      const manifest = this._readWebJson(WEB_MANIFEST_KEY);
+      const mv = manifest.value;
+      const manifestVersion = mv && mv.version;
+      const manifestGeneration = mv && mv.snapshot;
+      const manifestUsable = !manifest.missing && !manifest.invalid && mv
+          && Array.isArray(mv.docs)
+          && (manifestVersion === 1
+            || (manifestVersion === 2 && typeof manifestGeneration === 'string')
+            || (manifestVersion === undefined && typeof manifestGeneration === 'string'));
+      if (manifestUsable) {
+        const docs = [];
+        for (const entry of mv.docs) {
+          if (!entry || typeof entry.id !== 'string') { incomplete = true; continue; }
+          const recordKey = typeof manifestGeneration === 'string'
+            ? this._webRecordKey(entry.id, manifestGeneration)
+            : this._webRecordKey(entry.id);
+          const record = this._readWebJson(recordKey);
+          if (record.missing || record.invalid || !record.value) {
+            incomplete = true;
+            continue;
+          }
+          const value = record.value;
+          // An old, untagged manifest can only commit old, untagged records. A
+          // tagged record belongs to a later generation and must not be mixed in.
+          if (typeof manifestGeneration === 'string') {
+            if (value.snapshot !== manifestGeneration) {
+              incomplete = true;
+              continue;
+            }
+          } else if (typeof value.snapshot === 'string') {
+            incomplete = true;
+            continue;
+          }
+          const content = typeof value === 'string' ? value
+            : value && typeof value.content === 'string' ? value.content : null;
+          const name = value && typeof value === 'object' && typeof value.name === 'string'
+            ? value.name : entry.name;
+          if (content === null || typeof name !== 'string') {
+            incomplete = true;
+            continue;
+          }
+          docs.push({ id: entry.id, path: null, name, content, dirty: false });
+        }
+        // An empty manifest is a valid snapshot too: it must not resurrect an
+        // older legacy array after the user has closed every tab.
+        if (!incomplete) {
+          this._webRestoreIncomplete = false;
+          return docs;
+        }
+        partial = docs.length ? docs : null;
+      } else if (!manifest.missing) {
+        incomplete = true;
+      }
+
+      // Compatibility/migration path for versions that stored the whole array in
+      // WEB_DOCS_KEY. Prefer a complete legacy snapshot over a partial new one.
+      const legacy = this._readWebJson(WEB_DOCS_KEY);
+      if (!legacy.missing && !legacy.invalid && Array.isArray(legacy.value)) {
+        const docs = [];
+        let legacyIncomplete = false;
+        for (const entry of legacy.value) {
+          if (!entry || typeof entry.name !== 'string' || typeof entry.content !== 'string') {
+            legacyIncomplete = true;
+            continue;
+          }
+          docs.push({ path: null, name: entry.name, content: entry.content, dirty: false });
+        }
+        if (docs.length) {
+          docs.forEach((d) => this._ensureDocId(d));
+          // Never commit a partial legacy array as a new authoritative manifest.
+          if (legacyIncomplete) {
+            this._webRestoreIncomplete = true;
+            return docs;
+          }
+          const snapshot = this._newWebSnapshotId();
+          let migrated = true;
+          for (const d of docs) {
+            if (!this._writeWebJson(this._webDocKey(d, snapshot), {
+              snapshot, name: d.name, content: d.content,
+            })) migrated = false;
+          }
+          if (migrated) {
+            migrated = this._writeWebJson(WEB_MANIFEST_KEY, {
+              version: 2,
+              snapshot,
+              docs: docs.map((d) => ({ id: d.id, name: d.name })),
+            });
+          }
+          this._webRestoreIncomplete = !migrated;
+          return docs;
+        }
+        incomplete = incomplete || legacyIncomplete;
+      } else if (legacy.invalid) {
+        incomplete = true;
+      }
+
+      this._webRestoreIncomplete = incomplete || !!partial;
+      return partial;
     }
 
     _scheduleWebPersist() {
       clearTimeout(this._webPersistTimer);
-      if (this.isDesktop || !this.webAutosave) return;
+      this._webPersistTimer = null;
+      if (this.isDesktop || !this.webAutosave) {
+        this._webPersistPending = false;
+        return;
+      }
       this._webPersistPending = true;
       this._webPersistTimer = setTimeout(() => this._persistWebDocs(), this.autosaveInterval);
     }
 
+    _setWebSaveStatus(snapshotSaved, draftSaved) {
+      const el = typeof document !== 'undefined' && document.getElementById('saveStatusIndicator');
+      if (!el) return;
+      const now = new Date();
+      const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+      let message;
+      if (snapshotSaved && draftSaved) message = T('已保存全部标签快照 ({a})', { a: time });
+      else if (snapshotSaved) message = T('标签快照已保存，单文档草稿保存失败');
+      else if (draftSaved) message = T('仅单文档草稿已保存，完整标签快照保存失败');
+      else message = T('⚠ 自动保存失败，请手动导出！');
+      el.innerText = message;
+      el.classList.toggle('save-failed', !snapshotSaved || !draftSaved);
+    }
+
     _persistWebDocs() {
-      if (this.isDesktop || !this.webAutosave) return;
-      // Keep the legacy current-draft key and the full tab snapshot on the same clock.
-      this.editor._saveDraftNow && this.editor._saveDraftNow();
-      try {
-        const payload = this.docs.map((d) => ({
+      if (this.isDesktop || !this.webAutosave) return false;
+      this._webPersistTimer = null;
+
+      // Keep the legacy single-document draft, but let the workspace report the
+      // two persistence outcomes independently instead of letting this method
+      // overwrite the status with a generic "saved" message.
+      let draftSaved = true;
+      if (this.editor._saveDraftNow) {
+        try { draftSaved = this.editor._saveDraftNow({ updateStatus: false }) !== false; }
+        catch (e) { draftSaved = false; }
+      }
+
+      const previousManifest = this._readWebJson(WEB_MANIFEST_KEY);
+      const previousValue = previousManifest.value;
+      const previousVersion = previousValue && previousValue.version;
+      const previousGeneration = previousValue && previousValue.snapshot;
+      const hadCommittedManifest = !previousManifest.missing && !previousManifest.invalid
+        && previousValue && Array.isArray(previousValue.docs)
+        && (previousVersion === 1
+          || (previousVersion === 2 && typeof previousGeneration === 'string')
+          || (previousVersion === undefined && typeof previousGeneration === 'string'));
+
+      const snapshot = this._newWebSnapshotId();
+      const payload = this.docs.map((d) => {
+        this._ensureDocId(d);
+        return {
+          id: d.id,
           name: d.name,
-          // 正在编辑的那份以编辑区为准，否则最后敲的几下会丢。
+          // The active editor buffer is newer than the background model copy.
           content: d === this.docs[this.active] ? this.editor.getContent() : d.content,
-        }));
-        const text = JSON.stringify(payload);
-        // 太大就放弃：宁可记不住，也不要在人家打字的时候抛配额异常。
-        if (text.length > WEB_DOCS_MAX) return;
-        if (!global.localStorage) return;
-        global.localStorage.setItem(WEB_DOCS_KEY, text);
-        // Only a completed write clears the pending marker used by the unload
-        // guard. A size skip or quota failure must leave it set and keep warning.
-        this._webPersistPending = false;
-      } catch (e) { /* 记不住不影响使用 */ }
+        };
+      });
+
+      let recordsSaved = true;
+      for (const d of payload) {
+        if (!this._writeWebJson(this._webDocKey(d, snapshot), {
+          snapshot, name: d.name, content: d.content,
+        })) {
+          recordsSaved = false;
+        }
+      }
+
+      // Keep the old aggregate format when it fits. It is a fallback only when
+      // there is no previously committed manifest; otherwise a failed manifest
+      // commit must remain visible instead of silently reporting a stale save.
+      const legacyPayload = payload.map((d) => ({ name: d.name, content: d.content }));
+      let legacyText = '';
+      try { legacyText = JSON.stringify(legacyPayload); } catch (e) { /* handled below */ }
+      const legacySaved = legacyText.length > 0 && legacyText.length <= WEB_DOCS_MAX
+        && this._storageSet(WEB_DOCS_KEY, legacyText);
+
+      // The manifest is committed only after every generation-tagged record has
+      // been read back successfully. A failed commit leaves the old generation
+      // distinguishable during restore instead of creating a mixed snapshot.
+      const manifestSaved = recordsSaved && this._writeWebJson(WEB_MANIFEST_KEY, {
+        version: 2,
+        snapshot,
+        docs: payload.map((d) => ({ id: d.id, name: d.name })),
+      });
+      if (manifestSaved && hadCommittedManifest && previousValue
+          && Array.isArray(previousValue.docs)) {
+        // The new generation is durable now. Remove only records named by the
+        // previous manifest; failed writes must never delete the last good copy.
+        const nextKeys = new Set(payload.map((d) => this._webDocKey(d, snapshot)));
+        for (const entry of previousValue.docs) {
+          if (!entry || typeof entry.id !== 'string') continue;
+          const oldKey = typeof previousGeneration === 'string'
+            ? this._webRecordKey(entry.id, previousGeneration)
+            : this._webRecordKey(entry.id);
+          if (!nextKeys.has(oldKey)) this._storageRemove(oldKey);
+        }
+      }
+      const snapshotSaved = manifestSaved || (legacySaved && !hadCommittedManifest);
+
+      this._webPersistPending = !snapshotSaved;
+      this._setWebSaveStatus(snapshotSaved, draftSaved);
+      if (!snapshotSaved && !this._webPersistWarned) {
+        this._webPersistWarned = true;
+        this._toast(T('完整标签快照保存失败，请手动导出或检查浏览器存储空间'), 'error');
+      } else if (snapshotSaved) {
+        this._webPersistWarned = false;
+      }
+      return snapshotSaved;
     }
 
     /** The live buffer of the active tab, or the stored content of a background one. */
@@ -576,9 +890,10 @@
     _markDirtyInTree() {
       const host = document.getElementById('wsTree');
       if (!host) return;
-      const dirty = new Set(this.docs.filter((d) => d.dirty && d.path).map((d) => d.path));
+      const dirty = this.docs.filter((d) => d.dirty && d.path).map((d) => d.path);
       host.querySelectorAll('.ws-node[data-path]').forEach((row) => {
-        row.classList.toggle('is-dirty', dirty.has(row.getAttribute('data-path')));
+        const path = row.getAttribute('data-path');
+        row.classList.toggle('is-dirty', dirty.some((p) => pathEquals(p, path)));
       });
     }
 
@@ -631,7 +946,7 @@
         // The user may have typed while this write was in flight. Only clear
         // the dirty flag if this exact snapshot is still the live content; newer
         // edits must keep the tab marked unsaved (and their timer will write them).
-        if (d.path === path && this._docContent(d) === content) {
+        if (pathEquals(d.path, path) && this._docContent(d) === content) {
           d.dirty = false;
         } else {
           d.dirty = true;
@@ -688,7 +1003,7 @@
     // ---- document model ------------------------------------------------------
 
     indexOfPath(path) {
-      return this.docs.findIndex((d) => d.path && path && d.path === path);
+      return this.docs.findIndex((d) => d.path && path && pathEquals(d.path, path));
     }
 
     async openPath(path, opts) {
@@ -699,7 +1014,7 @@
       const kind = classifyFile(name);
       if (kind === 'binary' && !(opts && opts.force)) {
         const ok = await this.fs.confirm(
-          T('「{a}」看起来不是文本文件。\\n\\n', { a: name })
+          T('「{a}」看起来不是文本文件。\n\n', { a: name })
             + T('按文本打开只会看到乱码，而且一旦保存，这些乱码会覆盖原文件。\n\n仍要打开吗？'),
           { kind: 'warning', title: T('不是文本文件'), okLabel: T('仍要打开'), cancelLabel: T('取消') },
         );
@@ -1045,7 +1360,7 @@
       const contentUnchanged = current === snapshot;
       // A rename/move while the write was in flight must win over the path we
       // captured at the start; otherwise the tab would snap back to the old name.
-      const pathUnchanged = wasUntitled || d.path === path;
+      const pathUnchanged = wasUntitled || pathEquals(d.path, path);
       const isNew = wasUntitled;
 
       if (pathUnchanged) {
@@ -1069,7 +1384,7 @@
       // A brand-new file has to appear in the tree it was saved into.
       if (isNew && pathUnchanged && this.rootPath && isInside(path, this.rootPath)) {
         this._invalidate(parentOf(path));
-        this.treeState[parentOf(path)] = true;
+        this._setTreeExpanded(parentOf(path), true);
         this.selection = new Set([path]);
         this._revealTarget = path;
       }
@@ -1135,20 +1450,29 @@
 
     /** Drop one directory (or all of them) from the cache after a mutation. */
     _invalidate(dir) {
-      if (dir) this.dirCache.delete(dir);
-      else this.dirCache.clear();
+      if (!dir) { this.dirCache.clear(); return; }
+      const identity = pathIdentity(dir);
+      for (const key of [...this.dirCache.keys()]) {
+        if (key === identity || pathEquals(key, dir)) this.dirCache.delete(key);
+      }
     }
 
     async _readDirSorted(path, opts) {
       const useCache = !(opts && opts.fresh);
-      if (useCache && this.dirCache.has(path)) return this.dirCache.get(path);
-      let items = [];
+      const cacheKey = pathIdentity(path);
+      if (useCache && this.dirCache.has(cacheKey)) return this.dirCache.get(cacheKey);
+      let items;
       try {
         items = await this.fs.readDir(path);
+        if (!Array.isArray(items)) throw new Error(T('目录读取失败'));
       } catch (e) {
-        // Unreadable directory (permissions, or a file raced us to the name): show it
-        // empty rather than breaking the whole tree render.
-        items = [];
+        // Do not turn EACCES/ENOENT into an empty folder. Callers that render the
+        // tree catch this and show an error row; callers such as _pathExists can
+        // also fail closed instead of accidentally overwriting a file.
+        const error = new Error(e && e.message ? e.message : String(e));
+        error.path = path;
+        error.cause = e;
+        throw error;
       }
       const out = items
         .map((e) => ({
@@ -1161,8 +1485,26 @@
         // Folders first, then names — the ordering every file manager uses.
         .sort((a, b) => (a.isDir !== b.isDir ? (a.isDir ? -1 : 1)
           : a.name.localeCompare(b.name, 'zh-Hans-CN')));
-      this.dirCache.set(path, out);
+      this.dirCache.set(cacheKey, out);
       return out;
+    }
+
+    _treeErrorRow(path, depth, message) {
+      return {
+        name: T('目录读取失败'), path, isDir: false, depth, isError: true,
+        errorMessage: message || String(T('错误')),
+      };
+    }
+
+    _treeExpanded(path) {
+      return Object.keys(this.treeState).some((key) => pathEquals(key, path) && this.treeState[key]);
+    }
+
+    _setTreeExpanded(path, expanded) {
+      for (const key of Object.keys(this.treeState)) {
+        if (pathEquals(key, path)) delete this.treeState[key];
+      }
+      this.treeState[path] = expanded;
     }
 
     // ---- folder tree: building the row list ----------------------------------
@@ -1180,27 +1522,64 @@
       if (!this.rootPath) return rows;
       const root = { name: baseName(this.rootPath), path: this.rootPath, isDir: true, depth: 0, isRoot: true };
       rows.push(root);
+      const budget = { nodes: this.filter ? FILTER_MAX_NODES : TREE_MAX_NODES };
 
       if (this.filter) {
         const needle = this.filter.toLowerCase();
-        const budget = { nodes: FILTER_MAX_NODES };
-        await this._collectMatches(rows, this.rootPath, 1, needle, budget, {});
+        await this._collectMatches(rows, this.rootPath, 1, needle, budget, new Set());
         return rows;
       }
 
-      if (this.treeState[this.rootPath]) {
-        await this._collectChildren(rows, this.rootPath, 1);
+      if (this._treeExpanded(this.rootPath)) {
+        await this._collectChildren(rows, this.rootPath, 1, new Set(), budget);
       }
       return rows;
     }
 
-    async _collectChildren(rows, dir, depth) {
-      const items = await this._readDirSorted(dir);
-      for (const it of items) {
-        rows.push({ name: it.name, path: it.path, isDir: it.isDir, depth });
-        if (it.isDir && this.treeState[it.path]) {
-          await this._collectChildren(rows, it.path, depth + 1);
+    async _collectChildren(rows, dir, depth, ancestors, budget) {
+      const active = ancestors || new Set();
+      const limits = budget || { nodes: TREE_MAX_NODES };
+      if (depth > TREE_MAX_DEPTH) {
+        rows.push(this._treeErrorRow(dir, depth, T('目录过深，已停止展开')));
+        return;
+      }
+      if (limits.nodes <= 0) {
+        rows.push(this._treeErrorRow(dir, depth, T('目录过多，仅显示部分内容')));
+        return;
+      }
+      const identity = pathIdentity(dir);
+      if (active.has(identity)) {
+        rows.push(this._treeErrorRow(dir, depth, T('检测到目录循环，已停止展开')));
+        return;
+      }
+      active.add(identity);
+      try {
+        let items;
+        try {
+          items = await this._readDirSorted(dir);
+        } catch (e) {
+          rows.push(this._treeErrorRow(dir, depth, e && e.message ? e.message : String(e)));
+          return;
         }
+        for (const it of items) {
+          if (limits.nodes <= 0) {
+            rows.push(this._treeErrorRow(dir, depth + 1, T('目录过多，仅显示部分内容')));
+            break;
+          }
+          limits.nodes -= 1;
+          const expanded = it.isDir && this._treeExpanded(it.path);
+          const cyclic = expanded && active.has(pathIdentity(it.path));
+          if (cyclic) {
+            rows.push(this._treeErrorRow(it.path, depth, T('检测到目录循环，已停止展开')));
+          } else {
+            rows.push({ name: it.name, path: it.path, isDir: it.isDir, depth });
+          }
+          if (expanded && !cyclic) {
+            await this._collectChildren(rows, it.path, depth + 1, active, limits);
+          }
+        }
+      } finally {
+        active.delete(identity);
       }
     }
 
@@ -1210,10 +1589,17 @@
      */
     async _collectMatches(rows, dir, depth, needle, budget, seen) {
       if (depth > FILTER_MAX_DEPTH || budget.nodes <= 0) return false;
-      if (seen[dir]) return false; // symlink loop guard
-      seen[dir] = true;
+      const identity = pathIdentity(dir);
+      if (seen.has(identity)) return false; // symlink loop guard
+      seen.add(identity);
 
-      const items = await this._readDirSorted(dir);
+      let items;
+      try {
+        items = await this._readDirSorted(dir);
+      } catch (e) {
+        rows.push(this._treeErrorRow(dir, depth, e && e.message ? e.message : String(e)));
+        return true; // keep the ancestor chain so the error is not hidden
+      }
       let kept = false;
       for (const it of items) {
         if (budget.nodes <= 0) break;
@@ -1224,11 +1610,15 @@
             // result is usable without further clicking.
             rows.push({ name: it.name, path: it.path, isDir: true, depth });
             budget.nodes -= 1;
-            const sub = await this._readDirSorted(it.path);
-            for (const c of sub) {
-              if (budget.nodes <= 0) break;
-              rows.push({ name: c.name, path: c.path, isDir: c.isDir, depth: depth + 1 });
-              budget.nodes -= 1;
+            try {
+              const sub = await this._readDirSorted(it.path);
+              for (const c of sub) {
+                if (budget.nodes <= 0) break;
+                rows.push({ name: c.name, path: c.path, isDir: c.isDir, depth: depth + 1 });
+                budget.nodes -= 1;
+              }
+            } catch (e) {
+              rows.push(this._treeErrorRow(it.path, depth + 1, e && e.message ? e.message : String(e)));
             }
             kept = true;
           } else {
@@ -1261,16 +1651,34 @@
       // out duplicated several times over. Stamp each run and let only the newest
       // one touch the DOM.
       const token = (this._treeToken = (this._treeToken || 0) + 1);
-      const nodes = await this._visibleNodes();
+      let nodes;
+      try {
+        nodes = await this._visibleNodes();
+      } catch (e) {
+        // Keep a useful error visible even if an adapter violates the readDir
+        // contract or throws outside the per-directory guards above.
+        nodes = this.rootPath ? [
+          { name: baseName(this.rootPath), path: this.rootPath, isDir: true, depth: 0, isRoot: true },
+          this._treeErrorRow(this.rootPath, 1, e && e.message ? e.message : String(e)),
+        ] : [];
+      }
       if (token !== this._treeToken) return;
 
-      this._visible = nodes;
+      // Error rows are informational, not keyboard-navigable files/folders.
+      this._visible = nodes.filter((n) => !n.isError);
       host.textContent = '';
       if (!nodes.length) {
         host.appendChild(this._emptyState());
         return;
       }
       nodes.forEach((n) => host.appendChild(this._row(n)));
+      const treeError = nodes.find((n) => n.isError);
+      const errorSignature = treeError
+        ? `${treeError.path}\u0000${treeError.errorMessage}` : null;
+      if (errorSignature && errorSignature !== this._lastTreeError) {
+        this._toast(T('目录读取失败：{a}', { a: treeError.errorMessage }), 'error');
+      }
+      this._lastTreeError = errorSignature;
       this._scrollRevealIntoView();
     }
 
@@ -1296,16 +1704,31 @@
 
     _row(node) {
       const { name, path, isDir, depth } = node;
+      if (node.isError) {
+        const errorRow = document.createElement('div');
+        errorRow.className = 'ws-node ws-tree-error';
+        errorRow.style.setProperty('--ws-depth', String(depth));
+        errorRow.style.paddingLeft = `${6 + depth * INDENT_PX}px`;
+        errorRow.style.color = 'var(--error-color, #c0392b)';
+        errorRow.setAttribute('role', 'treeitem');
+        errorRow.setAttribute('aria-level', String(depth + 1));
+        errorRow.title = node.errorMessage || '';
+        const errorLabel = document.createElement('span');
+        errorLabel.className = 'ws-node-name';
+        errorLabel.textContent = `${node.name}: ${node.errorMessage || T('错误')}`;
+        errorRow.appendChild(errorLabel);
+        return errorRow;
+      }
       const openDoc = this.docs[this.active];
       const row = document.createElement('div');
       row.className = 'ws-node'
         + (isDir ? ' is-dir' : '')
         + (depth === 0 ? ' is-root' : '')
-        + (this.treeState[path] ? ' is-expanded' : '')
-        + (openDoc && openDoc.path === path ? ' is-open' : '')
-        + (this.selection.has(path) ? ' is-selected' : '')
-        + (this.focusPath === path ? ' is-focused' : '');
-      const d = this.docs.find((x) => x.path === path);
+        + (this._treeExpanded(path) ? ' is-expanded' : '')
+        + (openDoc && pathEquals(openDoc.path, path) ? ' is-open' : '')
+        + ([...this.selection].some((p) => pathEquals(p, path)) ? ' is-selected' : '')
+        + (pathEquals(this.focusPath, path) ? ' is-focused' : '');
+      const d = this.docs.find((x) => x.path && pathEquals(x.path, path));
       if (d && d.dirty) row.classList.add('is-dirty');
 
       row.style.setProperty('--ws-depth', String(depth));
@@ -1313,7 +1736,7 @@
       row.setAttribute('data-path', path);
       row.setAttribute('role', 'treeitem');
       row.setAttribute('aria-level', String(depth + 1));
-      if (isDir) row.setAttribute('aria-expanded', this.treeState[path] ? 'true' : 'false');
+      if (isDir) row.setAttribute('aria-expanded', this._treeExpanded(path) ? 'true' : 'false');
       row.title = path;
       // 不用 HTML5 的 draggable：桌面版把拖放交给了 Tauri 的原生处理器，WebView 里
       // 的 HTML5 拖放在 Windows 上会被顶掉。树的拖动见 _pressRow（指针事件）。
@@ -1341,7 +1764,7 @@
       const icon = document.createElement('span');
       icon.className = 'ws-icon';
       if (isDir) {
-        icon.appendChild(makeFolderIcon(!!this.treeState[path]));
+        icon.appendChild(makeFolderIcon(!!this._treeExpanded(path)));
       } else {
         const k = kindOf(name);
         icon.appendChild(makeIcon(k.glyph, k.kind, 'ws-svg-file'));
@@ -1380,7 +1803,7 @@
         e.preventDefault();
         // Right-clicking inside a multi-selection keeps it — that is how you delete
         // or move several files at once.
-        if (!this.selection.has(path)) {
+        if (!pathSetHas(this.selection, path)) {
           this.selection = new Set([path]);
           this.focusPath = path;
           this._paintSelection();
@@ -1396,8 +1819,8 @@
     }
 
     toggleDir(path) {
-      this.treeState[path] = !this.treeState[path];
-      this.renderTree();
+      this._setTreeExpanded(path, !this._treeExpanded(path));
+      this.renderTree().catch((e) => this._toast(T('目录读取失败：{a}', { a: e && e.message ? e.message : e }), 'error'));
     }
 
     // ---- selection -----------------------------------------------------------
@@ -1407,21 +1830,21 @@
       if (!host) return;
       host.querySelectorAll('.ws-node[data-path]').forEach((el) => {
         const p = el.getAttribute('data-path');
-        el.classList.toggle('is-selected', this.selection.has(p));
-        el.classList.toggle('is-focused', this.focusPath === p);
+        el.classList.toggle('is-selected', pathSetHas(this.selection, p));
+        el.classList.toggle('is-focused', pathEquals(this.focusPath, p));
       });
     }
 
     _toggleSelect(path) {
-      if (this.selection.has(path)) this.selection.delete(path);
+      if (pathSetDelete(this.selection, path)) { /* already selected */ }
       else this.selection.add(path);
       this.focusPath = path;
     }
 
     _selectRange(path) {
       const order = this._visible.map((n) => n.path);
-      const to = order.indexOf(path);
-      const from = order.indexOf(this.focusPath);
+      const to = pathIndexOf(order, path);
+      const from = pathIndexOf(order, this.focusPath);
       if (to < 0) return;
       if (from < 0) { this.selection = new Set([path]); this.focusPath = path; return; }
       const [a, b] = from <= to ? [from, to] : [to, from];
@@ -1442,20 +1865,20 @@
 
     /** Selected paths, minus the workspace root (nothing may delete or move that). */
     _targets() {
-      const list = [...this.selection].filter((p) => p !== this.rootPath);
+      const list = [...this.selection].filter((p) => !pathEquals(p, this.rootPath));
       if (list.length) return list;
-      return this.focusPath && this.focusPath !== this.rootPath ? [this.focusPath] : [];
+      return this.focusPath && !pathEquals(this.focusPath, this.rootPath) ? [this.focusPath] : [];
     }
 
     /** Expand every ancestor of a path so its row can be shown. */
     _expandAncestors(path) {
       let dir = parentOf(path);
       while (dir && isInside(dir, this.rootPath)) {
-        this.treeState[dir] = true;
-        if (norm(dir) === norm(this.rootPath)) break;
+        this._setTreeExpanded(dir, true);
+        if (pathEquals(dir, this.rootPath)) break;
         dir = parentOf(dir);
       }
-      this.treeState[this.rootPath] = true;
+      this._setTreeExpanded(this.rootPath, true);
     }
 
     _scrollRevealIntoView() {
@@ -1473,7 +1896,7 @@
     _step(offset) {
       if (!this._visible.length) return;
       const order = this._visible.map((n) => n.path);
-      const at = order.indexOf(this.focusPath);
+      const at = pathIndexOf(order, this.focusPath);
       const next = at < 0 ? (offset > 0 ? 0 : order.length - 1)
         : Math.min(order.length - 1, Math.max(0, at + offset));
       const path = order[next];
@@ -1486,11 +1909,11 @@
     }
 
     _nodeFor(path) {
-      return this._visible.find((n) => n.path === path) || null;
+      return this._visible.find((n) => pathEquals(n.path, path)) || null;
     }
 
     _firstChildOf(path) {
-      const i = this._visible.findIndex((n) => n.path === path);
+      const i = this._visible.findIndex((n) => pathEquals(n.path, path));
       if (i < 0) return null;
       const next = this._visible[i + 1];
       return next && next.depth > this._visible[i].depth ? next : null;
@@ -1509,7 +1932,7 @@
         case 'ArrowUp': e.preventDefault(); this._step(-1); break;
         case 'ArrowRight':
           e.preventDefault();
-          if (node && node.isDir && !this.treeState[node.path]) {
+          if (node && node.isDir && !this._treeExpanded(node.path)) {
             this.toggleDir(node.path);
           } else if (node) {
             const child = this._firstChildOf(node.path);
@@ -1518,7 +1941,7 @@
           break;
         case 'ArrowLeft':
           e.preventDefault();
-          if (node && node.isDir && this.treeState[node.path]) {
+          if (node && node.isDir && this._treeExpanded(node.path)) {
             this.toggleDir(node.path);
           } else if (node) {
             const parent = this._parentNodeOf(node.path);
@@ -1636,16 +2059,33 @@
       return null;
     }
 
-    async _pathExists(path) {
+    async _pathExists(path, ignorePath) {
+      // A case-only rename on Windows resolves to the source file in `exists`.
+      // `ignorePath` lets that one case through without weakening other checks.
+      const ignored = ignorePath && pathEquals(path, ignorePath);
       if (this.fs.exists) {
-        try { return await this.fs.exists(path); } catch (e) { /* fall back to the listing */ }
+        try {
+          const exists = await this.fs.exists(path);
+          return exists && !ignored;
+        } catch (e) { /* fall back to the listing */ }
       }
       const parent = parentOf(path);
-      const items = await this._readDirSorted(parent, { fresh: true });
+      let items;
+      try {
+        items = await this._readDirSorted(parent, { fresh: true });
+      } catch (e) {
+        // Never turn an unreadable parent into "does not exist": creating or
+        // renaming here could overwrite data. The caller will report the error.
+        return true;
+      }
       const want = baseName(path);
-      return items.some((it) => (isWinPath(path)
-        ? it.name.toLowerCase() === want.toLowerCase()
-        : it.name === want));
+      return items.some((it) => {
+        const itemPath = it.path || joinPath(parent, it.name);
+        if (ignored && pathEquals(itemPath, ignorePath)) return false;
+        return (isWinPath(path) || isWinPath(itemPath))
+          ? it.name.toLowerCase() === want.toLowerCase()
+          : it.name === want;
+      });
     }
 
     _beginCreate(anchorPath, isDir) {
@@ -1654,7 +2094,7 @@
       // Creating from a file means "in that file's folder"; from a folder, inside it.
       const dir = node ? (node.isDir ? node.path : parentOf(node.path)) : this.rootPath;
       const depth = node ? (node.isDir ? node.depth + 1 : node.depth) : 1;
-      if (node && node.isDir && !this.treeState[node.path]) this.treeState[node.path] = true;
+      if (node && node.isDir && !this._treeExpanded(node.path)) this._setTreeExpanded(node.path, true);
 
       const name = isDir ? '' : T('未命名.md');
       this._openInlineInput(node ? node.path : null, {
@@ -1678,7 +2118,7 @@
             return;
           }
           this._invalidate(dir);
-          this.treeState[dir] = true;
+          this._setTreeExpanded(dir, true);
           this.selection = new Set([path]);
           this.focusPath = path;
           if (!isDir) { this._revealTarget = path; await this.openPath(path); }
@@ -1706,7 +2146,12 @@
           const bad = this._checkName(input);
           if (bad) { this._toast(bad, 'error'); return; }
           const next = joinPath(dir, input);
-          if (await this._pathExists(next)) { this._toast(T('「{a}」已存在', { a: input }), 'error'); return; }
+          // Windows may report the old path as existing when only its case
+          // changes. That is the rename itself, not a name collision.
+          if (!pathEquals(next, path) && await this._pathExists(next, path)) {
+            this._toast(T('「{a}」已存在', { a: input }), 'error');
+            return;
+          }
           if (!this.fs.rename) { this._toast(T('该主机不支持重命名'), 'error'); return; }
           try {
             await this.fs.rename(path, next);
@@ -1791,7 +2236,7 @@
         if (Math.abs(e.clientX - st.x) < DRAG_THRESHOLD
           && Math.abs(e.clientY - st.y) < DRAG_THRESHOLD) return;
         // 拖的是选中集合里的一个，就把整批都带走——和资源管理器一致。
-        this._dragPaths = this.selection.has(st.path) ? [...this.selection] : [st.path];
+        this._dragPaths = pathSetHas(this.selection, st.path) ? [...this.selection] : [st.path];
         this._markDragging(this._dragPaths);
         document.body.classList.add('ws-dragging');
         this._showGhost(this._dragPaths.length > 1
@@ -1858,7 +2303,7 @@
       const row = el.closest ? el.closest('.ws-node[data-path]') : null;
       if (row) {
         const path = row.getAttribute('data-path');
-        const node = (this._visible || []).find((n) => n.path === path);
+        const node = (this._visible || []).find((n) => pathEquals(n.path, path));
         const isDir = node ? node.isDir : row.classList.contains('is-dir');
         return isDir ? path : parentOf(path);
       }
@@ -1891,10 +2336,13 @@
       let moved = 0;
       const skipped = [];
       for (const path of paths) {
-        if (norm(parentOf(path)) === norm(destDir)) continue;      // already there
+        if (pathEquals(parentOf(path), destDir)) continue;      // already there
         if (isInside(destDir, path)) { skipped.push(T('{a}（不能移动到自身内部）', { a: baseName(path) })); continue; }
         const next = joinPath(destDir, baseName(path));
-        if (await this._pathExists(next)) { skipped.push(T('{a}（同名已存在）', { a: baseName(path) })); continue; }
+        if (!pathEquals(next, path) && await this._pathExists(next, path)) {
+          skipped.push(T('{a}（同名已存在）', { a: baseName(path) }));
+          continue;
+        }
         try {
           await this.fs.rename(path, next);
         } catch (e) {
@@ -1906,7 +2354,7 @@
         moved += 1;
       }
       this._invalidate(destDir);
-      this.treeState[destDir] = true;
+      this._setTreeExpanded(destDir, true);
       await this.render();
       if (moved) {
         this._toast(T('已移动 {n} 个项目', { n: moved }), 'success');
@@ -1995,13 +2443,13 @@
         return items;
       }
 
-      const many = this.selection.size > 1 && this.selection.has(node.path);
+      const many = this.selection.size > 1 && pathSetHas(this.selection, node.path);
       if (node.isDir) {
         items.push({ label: T('新建文件'), action: () => this._beginCreate(node.path, false) });
         items.push({ label: T('新建文件夹'), action: () => this._beginCreate(node.path, true) });
         items.push({ sep: true });
-        items.push({ label: T('展开'), action: () => { this.treeState[node.path] = true; this.renderTree(); } });
-        items.push({ label: T('折叠'), action: () => { this.treeState[node.path] = false; this.renderTree(); } });
+        items.push({ label: T('展开'), action: () => { this._setTreeExpanded(node.path, true); this.renderTree(); } });
+        items.push({ label: T('折叠'), action: () => { this._setTreeExpanded(node.path, false); this.renderTree(); } });
       } else {
         items.push({ label: T('打开'), action: () => this.openPath(node.path) });
       }
@@ -2642,7 +3090,7 @@
 
     _pushRecent(path) {
       if (!path) return;
-      const list = this._recent().filter((p) => p !== path);
+      const list = this._recent().filter((p) => !pathEquals(p, path));
       list.unshift(path);
       try {
         global.localStorage
@@ -2659,6 +3107,8 @@
   global.LuoguWorkspace = LuoguWorkspace;
   global.LuoguWorkspace.detectHost = detectHost;
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { LuoguWorkspace, detectHost };
+    module.exports = {
+      LuoguWorkspace, detectHost, isInside, isWinPath, pathEquals, pathIdentity, rewritePath,
+    };
   }
 })(typeof window !== 'undefined' ? window : globalThis);
