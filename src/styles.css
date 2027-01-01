@@ -3820,3 +3820,136 @@ body.ws-dragging * { cursor: grabbing !important; }
 }
 .ws-tab-close:hover { background: var(--luogu-red, #e74c3c); color: #fff; }
 @media print { .workspace-panel, .ws-tabs, .ws-menu { display: none !important; } }
+
+/* ---- Sidebar outline and narrow-window layout -----------------------------
+   Keep these rules screen-only: exported HTML and print styles must retain their
+   existing pagination and colour behaviour. */
+.ws-view-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 4px;
+  padding: 6px 6px 4px;
+  border-bottom: 1px solid var(--border-color);
+}
+.ws-view-tab {
+  flex: 1 1 0%;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+.ws-view-tab:hover { background: var(--bg-tertiary); }
+.ws-view-tab.is-active {
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+}
+.ws-explorer-view,
+.ws-outline-view {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.ws-explorer-view[hidden],
+.ws-outline-view[hidden] { display: none !important; }
+.ws-outline-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 5px 12px;
+  scrollbar-gutter: stable;
+}
+.ws-outline-item {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  margin: 1px 0;
+  padding: 5px 8px 5px calc(8px + (var(--outline-level, 1) - 1) * 12px);
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ws-outline-item:hover {
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+.ws-outline-item.is-active {
+  background: rgba(37, 99, 235, .12);
+  color: var(--luogu-blue);
+}
+.ws-outline-empty { padding: 12px 10px; color: var(--text-muted); text-align: center; }
+.workspace-panel.is-collapsed .ws-view-tabs,
+.workspace-panel.is-collapsed .ws-explorer-view,
+.workspace-panel.is-collapsed .ws-outline-view { display: none !important; }
+
+@media screen {
+  .main-workspace,
+  .editor-pane,
+  .preview-pane { min-width: 0; min-height: 0; }
+  .pane-header { min-width: 0; gap: 8px; overflow: hidden; }
+  .pane-header > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .preview-content { min-width: 0; overflow-wrap: anywhere; word-break: normal; }
+
+  /* Content-only zoom. These use the existing font-size preferences as their base,
+     rather than the attachment's hard-coded 13px/14px values. */
+  #mainWorkspace :is(.editor-textarea, .find-highlights, .line-numbers-gutter) {
+    font-size: calc(var(--editor-font-size, 15px) * var(--luogu-content-scale, 1));
+  }
+  #mainWorkspace .line-numbers-gutter {
+    width: calc(18px + 34px * var(--luogu-content-scale, 1));
+  }
+  #previewContent,
+  #previewContent :is(.typora-block-input, .typora-editing) {
+    font-size: calc(var(--preview-font-size, 16px) * var(--luogu-content-scale, 1));
+  }
+  #previewContent .luogu-code-pre,
+  #previewContent .luogu-callout-summary {
+    font-size: calc(0.8125 * var(--preview-font-size, 16px) * var(--luogu-content-scale, 1));
+  }
+
+  /* A native sidebar must not become a third row in the phone stacked layout. */
+  .ws-desktop .main-workspace {
+    flex-direction: row;
+    flex: 1 1 0%;
+    min-height: 0;
+    height: auto;
+  }
+}
+
+@media screen and (min-width: 901px) {
+  .ws-desktop .mode-split .editor-pane,
+  .ws-desktop .mode-split .preview-pane { min-width: 200px; }
+}
+
+@media screen and (max-width: 900px) {
+  .ws-desktop .mode-split .editor-pane,
+  .ws-desktop .mode-split .preview-pane {
+    flex: 1 1 0% !important;
+    width: 0 !important;
+    min-width: 0 !important;
+    height: 100%;
+  }
+  .ws-desktop .mode-editor-only .editor-pane,
+  .ws-desktop .mode-preview-only .preview-pane,
+  .ws-desktop .mode-typora .preview-pane {
+    width: 0 !important;
+    height: 100%;
+  }
+}

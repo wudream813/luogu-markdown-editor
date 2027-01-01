@@ -693,5 +693,9 @@
     "目录过多，仅显示部分内容": "Too many directory entries; showing only part of the contents",
     "检测到目录循环，已停止展开": "Directory cycle detected; expansion stopped",
     "目录读取失败：{a}": "Failed to read directory: {a}",
+    "文件": "Files",
+    "大纲": "Outline",
+    "侧栏视图": "Sidebar view",
+    "暂无标题": "No headings",
   });
 }(typeof window !== 'undefined' ? window : globalThis));

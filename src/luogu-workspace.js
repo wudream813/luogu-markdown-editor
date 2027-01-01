@@ -345,6 +345,7 @@
       this.selection = new Set();
       this.focusPath = null;
       this.filter = '';
+      this._sidebarView = 'explorer';
       this._visible = [];       // last rendered rows, in order (keyboard nav, shift-range)
       this._menu = null;
       this._dragPaths = null;
@@ -2628,6 +2629,80 @@
       }
     }
 
+    // The outline is a view of the rendered document, not another markdown parser.
+    // Keeping it here means heading slugs and source rows stay in lockstep with the
+    // preview, including headings nested in quotes and callouts.
+    renderOutline() {
+      const list = document.getElementById('wsOutlineList');
+      if (!list) return [];
+      const preview = this.editor && this.editor.previewEl;
+      const headings = Array.from(preview
+        ? preview.querySelectorAll('.luogu-heading[id][data-src-line]')
+        : []).map((el) => {
+        const match = el.className.match(/\bluogu-h([1-6])\b/);
+        const line = parseInt(el.getAttribute('data-src-line'), 10);
+        return {
+          id: el.id,
+          level: match ? Number(match[1]) : 1,
+          line,
+          title: (el.textContent || '').trim(),
+        };
+      }).filter((item) => item.id && item.title && Number.isFinite(item.line) && item.line >= 0);
+
+      list.replaceChildren();
+      if (!headings.length) {
+        const empty = document.createElement('div');
+        empty.className = 'ws-outline-empty';
+        empty.textContent = T('暂无标题');
+        list.appendChild(empty);
+        return headings;
+      }
+      headings.forEach((item) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ws-outline-item';
+        button.dataset.headingId = item.id;
+        button.dataset.srcLine = String(item.line);
+        button.style.setProperty('--outline-level', String(item.level));
+        button.title = item.title;
+        button.textContent = item.title;
+        button.addEventListener('click', () => {
+          if (this.editor && typeof this.editor.jumpToSourceLine === 'function') {
+            this.editor.jumpToSourceLine(item.line, item.id);
+          }
+        });
+        list.appendChild(button);
+      });
+      this.updateOutlineActive();
+      return headings;
+    }
+
+    updateOutlineActive() {
+      const list = document.getElementById('wsOutlineList');
+      const ta = this.editor && this.editor.textarea;
+      if (!list || !ta || !list.clientHeight) return;
+      const line = this.editor.caretSourcePosition
+        ? this.editor.caretSourcePosition(ta.value, ta.selectionStart)
+        : (ta.value.slice(0, ta.selectionStart).match(/\n/g) || []).length;
+      let active = null;
+      const buttons = Array.from(list.querySelectorAll('.ws-outline-item'));
+      buttons.forEach((button) => {
+        const sourceLine = Number(button.dataset.srcLine);
+        if (sourceLine <= line) active = button;
+      });
+      buttons.forEach((button) => {
+        button.classList.toggle('is-active', button === active);
+      });
+      if (!active) return;
+      const listRect = list.getBoundingClientRect();
+      const itemRect = active.getBoundingClientRect();
+      const itemTop = itemRect.top - listRect.top + list.scrollTop;
+      const itemBottom = itemRect.bottom - listRect.top + list.scrollTop;
+      if (itemTop < list.scrollTop || itemBottom > list.scrollTop + list.clientHeight) {
+        list.scrollTop = Math.max(0, itemTop - list.clientHeight / 3);
+      }
+    }
+
     /** 左侧文件树 + 最近打开 + 宽度调节。只有能读写磁盘时才有意义。 */
     _buildExplorer(pane) {
       const panel = document.createElement('aside');
@@ -2642,12 +2717,19 @@
           <button class="ws-btn" id="wsMore" title="${T('更多操作')}">⋯</button>
           <button class="ws-btn" id="wsCollapse" title="${T('收起侧栏（Ctrl+B）')}"></button>
         </div>
-        <div class="ws-filter-row">
-          <input type="text" id="wsFilter" class="ws-filter" placeholder="${T('按文件名过滤')}" spellcheck="false" autocomplete="off">
+        <div class="ws-view-tabs" role="tablist" aria-label="${T('侧栏视图')}">
+          <button class="ws-view-tab is-active" id="wsExplorerTab" type="button" role="tab" aria-selected="true">${T('文件')}</button>
+          <button class="ws-view-tab" id="wsOutlineTab" type="button" role="tab" aria-selected="false">${T('大纲')}</button>
         </div>
-        <div class="ws-tree" id="wsTree" tabindex="0" role="tree" aria-label="${T('文件树')}"></div>
-        <div class="ws-sec">${T('最近打开')}</div>
-        <div class="ws-recent" id="wsRecent"></div>
+        <div class="ws-explorer-view" id="wsExplorerView">
+          <div class="ws-filter-row">
+            <input type="text" id="wsFilter" class="ws-filter" placeholder="${T('按文件名过滤')}" spellcheck="false" autocomplete="off">
+          </div>
+          <div class="ws-tree" id="wsTree" tabindex="0" role="tree" aria-label="${T('文件树')}"></div>
+          <div class="ws-sec">${T('最近打开')}</div>
+          <div class="ws-recent" id="wsRecent"></div>
+        </div>
+        <div class="ws-outline-view" id="wsOutlineView" hidden><div class="ws-outline-list" id="wsOutlineList"></div></div>
         <div class="ws-rail">
           <button class="ws-btn" id="wsExpand" title="${T('展开侧栏（Ctrl+B）')}"></button>
         </div>`;
@@ -2662,6 +2744,25 @@
       resizer.title = T('拖动调整宽度，双击复位');
       pane.parentNode.insertBefore(resizer, pane);
 
+
+      const explorerTab = document.getElementById('wsExplorerTab');
+      const outlineTab = document.getElementById('wsOutlineTab');
+      const explorerView = document.getElementById('wsExplorerView');
+      const outlineView = document.getElementById('wsOutlineView');
+      const setSidebarView = (view) => {
+        const showOutline = view === 'outline';
+        explorerView.hidden = showOutline;
+        outlineView.hidden = !showOutline;
+        explorerTab.classList.toggle('is-active', !showOutline);
+        outlineTab.classList.toggle('is-active', showOutline);
+        explorerTab.setAttribute('aria-selected', String(!showOutline));
+        outlineTab.setAttribute('aria-selected', String(showOutline));
+        this._sidebarView = showOutline ? 'outline' : 'explorer';
+        if (showOutline) this.renderOutline();
+      };
+      explorerTab.onclick = () => setSidebarView('explorer');
+      outlineTab.onclick = () => setSidebarView('outline');
+      this._sidebarView = 'explorer';
 
       // Toolbar icons: same SVG factory as the tree, so the panel has one visual voice.
       document.getElementById('wsNewFile').appendChild(makeIcon('newFile', null, 'ws-svg-btn'));
@@ -3073,6 +3174,7 @@
     async render() {
       this.renderTabs();
       this.renderRecent();
+      this.renderOutline();
       // 同步做、不等 renderTree：关掉最后一个标签页时，编辑区应当立刻反应。
       this._applyEmptyState();
       await this.renderTree();

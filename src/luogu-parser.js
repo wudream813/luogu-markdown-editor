@@ -247,9 +247,22 @@
       this.footnoteOrder = [];
       this.footnoteRefCounts = new Map();
 
+      // Token IDs restart on every render; do not reuse old collapsed spans.
+      this._tokenLines = new Map();
+      this._sourceLineMap = null;
+
       // Stage 1: Math placeholder extraction
       const mathPlaceholders = [];
       let text = this.extractMath(markdown, mathPlaceholders);
+      // Math extraction collapses multiline tokens into one line. Keep an explicit
+      // map back to the original source rows before definitions are removed too.
+      const sourceTextLines = text.split(/\r?\n/);
+      this._sourceLineMap = [];
+      let sourceLine = 0;
+      for (const sourceTextLine of sourceTextLines) {
+        this._sourceLineMap.push(sourceLine);
+        sourceLine += this.sourceLineSpan(sourceTextLine);
+      }
 
       // Stage 1b: Collect link reference definitions and footnote definitions.
       // Both are "invisible" blocks: they define a target and must not appear in the
@@ -260,7 +273,7 @@
 
       // Stage 2: Parse container blocks and special Luogu elements
       const lines = text.split(/\r?\n/);
-      let html = this.parseBlocks(lines);
+      let html = this.parseBlocks(lines, 0, this._sourceLineMap);
 
       // Stage 2b: Append the GFM footnote section, if any footnotes were referenced.
       html += this.renderFootnoteSection();
@@ -329,7 +342,10 @@
     // leading spaces, per CommonMark) and never inside a fenced code block.
     collectDefinitions(text) {
       const lines = text.split(/\r?\n/);
+      const inputSourceLines = Array.isArray(this._sourceLineMap)
+        ? this._sourceLineMap : lines.map((_, index) => index);
       const kept = [];
+      const keptSourceLines = [];
       let fence = null; // active code fence marker, or null
 
       for (let i = 0; i < lines.length; i++) {
@@ -341,12 +357,21 @@
           if (!fence) fence = fenceMatch[1][0];
           else if (fenceMatch[1][0] === fence) fence = null;
           kept.push(line);
+          keptSourceLines.push(inputSourceLines[i]);
           continue;
         }
-        if (fence) { kept.push(line); continue; }
+        if (fence) {
+          kept.push(line);
+          keptSourceLines.push(inputSourceLines[i]);
+          continue;
+        }
 
         // Indented code block (4+ spaces) — not a definition.
-        if (/^(?: {4}|\t)/.test(line)) { kept.push(line); continue; }
+        if (/^(?: {4}|\t)/.test(line)) {
+          kept.push(line);
+          keptSourceLines.push(inputSourceLines[i]);
+          continue;
+        }
 
         // Footnote definition: [^label]: content
         // Continuation lines (indented, or immediately following non-blank lines)
@@ -403,8 +428,10 @@
         }
 
         kept.push(line);
+        keptSourceLines.push(inputSourceLines[i]);
       }
 
+      this._sourceLineMap = keptSourceLines;
       return kept.join('\n');
     }
 
@@ -732,11 +759,21 @@
       return html;
     }
 
+    sourceLineSpan(line) {
+      if (!this._tokenLines || !line.includes('LUOGU')) return 1;
+      let span = 1;
+      for (const match of line.matchAll(/LUOGU(?:CODEBLOCK|MATHBLOCK|MATHINLINE)\d+END/g)) {
+        const tokenSpan = this._tokenLines.get(match[0]);
+        if (tokenSpan > 1) span += tokenSpan - 1;
+      }
+      return span;
+    }
+
     // Parse Markdown lines into structured HTML blocks
     // `lineOffset` is the index of `lines[0]` within the whole document. parseBlocks
     // recurses for nested containers, so without it a nested callout would report a
     // line number relative to its parent instead of to the document.
-    parseBlocks(lines, lineOffset = 0) {
+    parseBlocks(lines, lineOffset = 0, sourceLines = null) {
       // Deliberately a local, NOT `this.lineOffset`: nested containers recurse into
       // parseBlocks, and shared instance state would leak the inner offset back out
       // and misplace every later sibling's start line.
@@ -765,17 +802,9 @@
       const srcLineOf = new Array(n);
       {
         let src = baseLine;
-        const re = /LUOGU(?:CODEBLOCK|MATHBLOCK)\d+END/g;
         for (let k = 0; k < n; k++) {
-          srcLineOf[k] = src;
-          let span = 1;
-          re.lastIndex = 0;
-          let m;
-          while ((m = re.exec(lines[k])) !== null) {
-            const tokSpan = this._tokenLines && this._tokenLines.get(m[0]);
-            if (tokSpan && tokSpan > span) span = tokSpan;
-          }
-          src += span;
+          srcLineOf[k] = Number.isFinite(sourceLines?.[k]) ? sourceLines[k] : src;
+          src = srcLineOf[k] + this.sourceLineSpan(lines[k]);
         }
       }
 
@@ -806,12 +835,14 @@
           i++;
           while (i < n && /^\s*$/.test(lines[i])) i++;
           if (i < n && lines[i].trim().startsWith('|')) {
+            const tableStart = i;
             const tableLines = [];
             while (i < n && lines[i].trim().startsWith('|')) {
               tableLines.push(lines[i]);
               i++;
             }
-            out.push(this.renderTable(tableLines, isTuack, isCenter, { three: isThree, tuackCol }));
+            out.push(this.renderTable(tableLines, isTuack, isCenter, { three: isThree, tuackCol },
+              srcLineOf.slice(tableStart, tableStart + tableLines.length)));
           }
           continue;
         }
@@ -864,6 +895,7 @@
 
           // Collect inner lines until matching closing colon line
           const innerLines = [];
+          const innerSourceLines = [];
           i++;
 
           let closed = false;
@@ -876,6 +908,7 @@
               break;
             }
             innerLines.push(curLine);
+            innerSourceLines.push(srcLineOf[i]);
             i++;
           }
           // Reaching EOF without a matching close is almost always a typo. Render the
@@ -894,8 +927,9 @@
           // `i` now points just past the closing ':::', so i-1 is the last line the
           // container occupies. The editor needs this span to interpolate scroll
           // position across a COLLAPSED callout, whose body has no boxes of its own.
-          const endLine = srcLineOf[Math.min(i - 1, n - 1)];
-          out.push(this.renderContainerBlock(type, title, param, innerLines, startLine, endLine));
+          const last = Math.min(i - 1, n - 1);
+          const endLine = srcLineOf[last] + this.sourceLineSpan(lines[last]) - 1;
+          out.push(this.renderContainerBlock(type, title, param, innerLines, startLine, endLine, innerSourceLines));
           continue;
         }
 
@@ -907,6 +941,7 @@
           const rawArgs = (codeFenceMatch[2] || '').trim();
 
           const codeLines = [];
+          const codeSourceLines = [];
           i++;
           while (i < n) {
             const curLine = lines[i];
@@ -916,9 +951,10 @@
               break;
             }
             codeLines.push(curLine);
+            codeSourceLines.push(srcLineOf[i]);
             i++;
           }
-          out.push(this.renderCodeBlock(rawArgs, codeLines.join('\n')));
+          out.push(this.renderCodeBlock(rawArgs, codeLines.join('\n'), codeSourceLines));
           continue;
         }
 
@@ -937,6 +973,7 @@
           const atBlockStart = i === 0 || prev.trim() === '';
           if (atBlockStart) {
             const codeLines = [];
+            const codeSourceLines = [];
             const startLine = srcLineOf[i];
             while (i < n) {
               const cur = lines[i];
@@ -945,7 +982,10 @@
                 let j = i + 1;
                 while (j < n && lines[j].trim() === '') j++;
                 if (j < n && /^(?: {4}|\t)/.test(lines[j])) {
-                  for (let k = i; k < j; k++) codeLines.push('');
+                  for (let k = i; k < j; k++) {
+                    codeLines.push('');
+                    codeSourceLines.push(srcLineOf[k]);
+                  }
                   i = j;
                   continue;
                 }
@@ -953,9 +993,10 @@
               }
               if (!/^(?: {4}|\t)/.test(cur)) break;
               codeLines.push(cur.replace(/^(?: {4}|\t)/, ''));
+              codeSourceLines.push(srcLineOf[i]);
               i++;
             }
-            const codeHtml = this.renderCodeBlock('', codeLines.join('\n'));
+            const codeHtml = this.renderCodeBlock('', codeLines.join('\n'), codeSourceLines);
             out.push(startLine >= 0
               ? codeHtml.replace(/^(\s*)<div /, `$1<div data-src-line="${startLine}" `)
               : codeHtml);
@@ -1007,36 +1048,41 @@
 
         // 7. Markdown Tables (| ... |)
         if (line.trim().startsWith('|')) {
+          const tableStart = i;
           const tableLines = [];
           while (i < n && lines[i].trim().startsWith('|')) {
             tableLines.push(lines[i]);
             i++;
           }
-          out.push(this.renderTable(tableLines, false));
+          out.push(this.renderTable(tableLines, false, false, {},
+            srcLineOf.slice(tableStart, tableStart + tableLines.length)));
           continue;
         }
 
         // 8. Blockquotes (> ...)
         if (/^\s*>/.test(line)) {
           const quoteLines = [];
+          const quoteSourceLines = [];
           const quoteStart = srcLineOf[i];
           while (i < n && (/^\s*>/.test(lines[i]) || (quoteLines.length > 0 && !/^\s*$/.test(lines[i]) && !/^(\#{1,6}|[`~]{3,}|\||:{3,})/.test(lines[i].trim())))) {
             if (/^\s*>/.test(lines[i])) {
               quoteLines.push(lines[i].replace(/^\s*>\s?/, ''));
+              quoteSourceLines.push(srcLineOf[i]);
             } else {
               quoteLines.push(lines[i]);
+              quoteSourceLines.push(srcLineOf[i]);
             }
             i++;
           }
           // Without the offset the quote's inner blocks restart their line numbering at
           // 0, so deep content claims data-src-line="0" and scroll sync jumps to the
           // top of the document when it reaches them.
-          const innerHtml = this.parseBlocks(quoteLines, quoteStart);
+          const innerHtml = this.parseBlocks(quoteLines, quoteStart, quoteSourceLines);
           // Carry an explicit end line as well. A nested quote's inner blocks each
           // have their own data-src-line, but without an end line the editor cannot
           // work out where the inner quote stops, so clicking anywhere inside a
           // nested quote resolved to the outermost one and edited the wrong range.
-          const quoteEnd = srcLineOf[i - 1];
+          const quoteEnd = srcLineOf[i - 1] + this.sourceLineSpan(lines[i - 1]) - 1;
           const qAttrs = (Number.isFinite(quoteStart) ? ` data-src-line="${quoteStart}"` : '')
             + (Number.isFinite(quoteEnd) ? ` data-src-end-line="${quoteEnd}"` : '');
           out.push(`<blockquote class="luogu-blockquote"${qAttrs}>${innerHtml}</blockquote>`);
@@ -1052,6 +1098,7 @@
         }
 
         // 10. Normal Paragraphs
+        const paragraphStart = i;
         const pLines = [];
         // A line is treated as the start of a block element only when it will actually be
         // consumed by one of the block branches above (container with a type name, plain
@@ -1100,14 +1147,15 @@
         if (setextLevel > 0) {
           out.push(this.renderHeading(setextLevel, pLines.join(' ').trim(), i));
         } else if (pLines.length > 0) {
-          out.push(this.renderParagraph(pLines));
+          out.push(this.renderParagraph(pLines,
+            srcLineOf.slice(paragraphStart, paragraphStart + pLines.length)));
         } else if (i < n) {
           // Invariant: never leave `i` pointing at an unconsumed, non-advancing line.
           // If nothing was collected (the current line was blocked but is really text), emit
           // it as a paragraph so the loop always advances and cannot spin forever.
           pLines.push(lines[i]);
           i++;
-          out.push(this.renderParagraph(pLines));
+          out.push(this.renderParagraph(pLines, [srcLineOf[i - 1]]));
         }
       }
 
@@ -1129,12 +1177,12 @@
     }
 
     // Render Luogu Containers (Callouts, Align, Epigraph)
-    renderContainerBlock(type, title, param, innerLines, startLine = -1, endLine = -1) {
+    renderContainerBlock(type, title, param, innerLines, startLine = -1, endLine = -1, sourceLines = null) {
       // Align blocks
       if (type === 'align') {
         const alignMode = (param || 'center').toLowerCase();
         // startLine + 1: innerLines begin on the line after the ::: opener.
-        const innerHtml = this.parseBlocks(innerLines, startLine >= 0 ? startLine + 1 : 0);
+        const innerHtml = this.parseBlocks(innerLines, startLine >= 0 ? startLine + 1 : 0, sourceLines);
         // Typora mode needs the container's own span to bound the blocks inside it;
         // without data-src-end-line the last child would swallow the closing `:::`.
         const alignAttrs = (startLine >= 0 ? ` data-src-line="${startLine}"` : '')
@@ -1144,7 +1192,7 @@
 
       // Epigraph block
       if (type === 'epigraph') {
-        const innerHtml = this.parseBlocks(innerLines, startLine >= 0 ? startLine + 1 : 0);
+        const innerHtml = this.parseBlocks(innerLines, startLine >= 0 ? startLine + 1 : 0, sourceLines);
         const epiAttrs = (startLine >= 0 ? ` data-src-line="${startLine}"` : '')
           + (endLine >= 0 ? ` data-src-end-line="${endLine}"` : '');
         const authorHtml = title ? `<div class="luogu-epigraph-author">${this.renderInline(title)}</div>` : '';
@@ -1161,7 +1209,7 @@
       const validTypes = ['info', 'success', 'warning', 'error'];
       const calloutType = validTypes.includes(type) ? type : 'info';
       const isOpen = param.toLowerCase().includes('open');
-      const innerHtml = this.parseBlocks(innerLines, startLine + 1);
+      const innerHtml = this.parseBlocks(innerLines, startLine + 1, sourceLines);
 
       // Icon SVGs
       const icons = {
@@ -1197,7 +1245,7 @@
     }
 
     // Render Code Block with Luogu fallbacks, line-numbers and lines highlight
-    renderCodeBlock(argsStr, code) {
+    renderCodeBlock(argsStr, code, sourceLines = []) {
       const args = (argsStr || '').trim();
       let lang = '';
       let hasLineNumbers = false;
@@ -1247,9 +1295,7 @@
       const resolvedLang = langMap[lang] || lang;
 
       const rawLines = code.split('\n');
-      if (rawLines.length > 1 && rawLines[rawLines.length - 1] === '') {
-        rawLines.pop();
-      }
+      if (rawLines.length > 1 && rawLines[rawLines.length - 1] === '') rawLines.pop();
 
       if (prismLib && prismLib.languages[resolvedLang] && resolvedLang !== 'text') {
         try {
@@ -1270,9 +1316,7 @@
       }
 
       const lines = highlightedCode.split('\n');
-      if (lines.length > 1 && lines[lines.length - 1] === '') {
-        lines.pop();
-      }
+      if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
 
       const lineElements = lines.map((lineHtml, idx) => {
         const lineNum = idx + 1;
@@ -1281,7 +1325,10 @@
           ? `<span class="code-line-number" data-line="${lineNum}">${lineNum}</span>` 
           : '';
         const highlightClass = isHighlighted ? ' code-line-highlighted' : '';
-        return `<div class="code-line${highlightClass}">${lineNumGutter}<span class="code-line-text">${lineHtml || ' '}</span></div>`;
+        const sourceLine = sourceLines[idx];
+        const scrollAnchor = Number.isFinite(sourceLine)
+          ? ` data-scroll-src-line="${sourceLine}"` : '';
+        return `<div class="code-line${highlightClass}"${scrollAnchor}>${lineNumGutter}<span class="code-line-text">${lineHtml || ' '}</span></div>`;
       });
 
       const copyBtn = `
@@ -1305,7 +1352,7 @@
     }
 
     // Render Luogu Tables with ^ (rowspan) and < (colspan) cell merging & cute-table
-    renderTable(tableLines, isCuteTable = false, isCentered = false, style = {}) {
+    renderTable(tableLines, isCuteTable = false, isCentered = false, style = {}, sourceLines = []) {
       if (tableLines.length < 2) return '';
 
       const parsedRows = [];
@@ -1403,7 +1450,10 @@
       // into the source table. Typora mode uses them to edit one cell in place
       // instead of dumping the whole table into a textarea; nothing else reads them,
       // and they are inert for rendering/export.
-      html += '<thead><tr>';
+      const headerSourceLine = sourceLines[0];
+      const headerScrollAnchor = Number.isFinite(headerSourceLine)
+        ? ` data-scroll-src-line="${headerSourceLine}"` : '';
+      html += `<thead><tr${headerScrollAnchor}>`;
       for (let c = 0; c < numCols; c++) {
         const hText = headerCells[c] || '';
         const alignStyle = colAligns[c] ? ` style="text-align:${colAligns[c]}"` : '';
@@ -1414,7 +1464,10 @@
       // Body
       html += '<tbody>';
       for (let r = 0; r < numRows; r++) {
-        html += '<tr>';
+        const sourceLine = sourceLines[r + 2];
+        const rowScrollAnchor = Number.isFinite(sourceLine)
+          ? ` data-scroll-src-line="${sourceLine}"` : '';
+        html += `<tr${rowScrollAnchor}>`;
         for (let c = 0; c < numCols; c++) {
           const cell = matrix[r][c];
           if (cell.isMerged) continue;
@@ -1513,6 +1566,7 @@
         // Continuation lines kept with their indentation relative to contentCol, so
         // block structures inside the item (tables, fences, quotes) still parse.
         const contLines = [];
+        const contSourceLines = [];
 
         // Detect a task marker now and assign its sequential index in source order.
         // (editor.js's toggleTask maps data-task-index back to the Nth task line in the
@@ -1550,11 +1604,13 @@
           }
           if (nind >= contentCol) {                              // content of this item
             contLines.push(nl.slice(contentCol));
+            contSourceLines.push(srcLineOf ? srcLineOf[i] : undefined);
             i++;
             continue;
           }
           if (nind > baseIndent) {                               // indented, but shallow
             contLines.push(nl.replace(/^[ \t]+/, ''));
+            contSourceLines.push(srcLineOf ? srcLineOf[i] : undefined);
             i++;
             continue;
           }
@@ -1563,6 +1619,7 @@
           // open a block.
           if (!BLOCK_START_RE.test(nl)) {
             contLines.push(nl.trim());
+            contSourceLines.push(srcLineOf ? srcLineOf[i] : undefined);
             i++;
             continue;
           }
@@ -1583,7 +1640,8 @@
           // Source span of this item, so the WYSIWYG editor can edit one bullet
           // instead of replacing the entire list.
           srcStart: srcLineOf ? srcLineOf[itemStart] : undefined,
-          srcEnd: srcLineOf ? srcLineOf[Math.max(itemStart, i - 1)] : undefined,
+          srcEnd: srcLineOf ? srcLineOf[i - 1] + this.sourceLineSpan(lines[i - 1]) - 1 : undefined,
+          sourceLines: [srcLineOf ? srcLineOf[itemStart] : undefined, ...contSourceLines],
         });
       }
 
@@ -1595,21 +1653,20 @@
           // Re-match on the final rawText (which may include continuation lines)
           const body = (it.rawText && it.rawText.block)
             ? it.rawText.block.join('\n') : it.rawText;
-          const finalMatch = body.match(/^\[([ xX])\]\s*(.*)$/);
-          const content = finalMatch ? finalMatch[2] : body;
+          const content = body.replace(/^\[[ xX]\][ \t]*/, '');
           inner = `
             <label class="luogu-checkbox-label">
               <input type="checkbox" class="luogu-task-checkbox" data-task-index="${it.taskIdx}" data-preview-action="toggle-task" ${it.taskChecked ? 'checked' : ''} />
               <span class="luogu-checkbox-custom"></span>
-              <span class="luogu-task-text">${this.renderInline(content)}</span>
+              <span class="luogu-task-text">${this.renderInlineSourceLines(content.split('\n'), it.sourceLines, true)}</span>
             </label>
           `;
         } else if (it.rawText && it.rawText.block) {
           // Re-parse the item's body as blocks so tables / fences / quotes inside a
           // list render as real structures rather than escaped text.
-          inner = this.parseBlocks(it.rawText.block);
+          inner = this.parseBlocks(it.rawText.block, 0, it.sourceLines);
         } else {
-          inner = this.renderInline(it.rawText);
+          inner = this.renderInlineSourceLines(it.rawText.split('\n'), it.sourceLines, true);
         }
         const liAttrs = (Number.isFinite(it.srcStart) ? ` data-src-line="${it.srcStart}"` : '')
           + (Number.isFinite(it.srcEnd) ? ` data-src-end-line="${it.srcEnd}"` : '');
@@ -1624,8 +1681,46 @@
       return { html, nextIndex: i };
     }
 
+    renderInlineSourceLines(lines, sourceLines = [], list = false) {
+      // Keep the established inline HTML for lists and single-row paragraphs. The
+      // containing block already has a source anchor in those cases; adding spans
+      // here would needlessly change the DOM used by Typora and export code.
+      if (list) return this.renderInline(lines.join('\n'));
+      if (lines.length === 1) {
+        const line = lines[0];
+        const hardBreak = /(\s{2,}|\\)$/.test(line);
+        return this.renderInline(hardBreak ? line.replace(/(\s{2,}|\\)$/, '') : line)
+          + (hardBreak ? '<br/>' : '');
+      }
+      const rendered = lines.map((line) => {
+        const hardBreak = /(\s{2,}|\\)$/.test(line);
+        return {
+          hardBreak,
+          content: this.renderInline(hardBreak ? line.replace(/(\s{2,}|\\)$/, '') : line),
+        };
+      });
+      // A display-math placeholder can restore to a <div>. If any row contains
+      // block HTML, retain the established paragraph DOM instead of putting that
+      // block inside a span (HTML parsers would reparent it).
+      const blockHtml = /<\s*(?:address|article|aside|blockquote|div|dl|fieldset|figure|footer|form|h[1-6]|header|hr|main|nav|ol|p|pre|section|table|ul)\b/i;
+      const hasBlockHtml = rendered.some((row) =>
+        /LUOGUMATHBLOCK\d+END/.test(row.content) || blockHtml.test(row.content));
+      let html = '';
+      let previousBreak = false;
+      for (let index = 0; index < rendered.length; index++) {
+        const { content, hardBreak } = rendered[index];
+        if (index > 0 && !previousBreak) html += ' ';
+        const row = content + (hardBreak ? '<br/>' : '');
+        const sourceLine = sourceLines[index];
+        html += Number.isFinite(sourceLine) && !hasBlockHtml
+          ? `<span data-scroll-src-line="${sourceLine}">${row}</span>` : row;
+        previousBreak = hardBreak;
+      }
+      return html;
+    }
+
     // Render Paragraph with Luogu line breaks (2 trailing spaces or trailing \)
-    renderParagraph(lines) {
+    renderParagraph(lines, sourceLines = []) {
       // If the whole "paragraph" is a single block-level element (a display-math block or
       // a Bilibili video), emit it as a standalone block instead of wrapping it in <p>,
       // which would produce illegal HTML (a block <div> inside <p>) and extra empty <p>s.
@@ -1647,24 +1742,7 @@
           return this.renderInline(single);
         }
       }
-      let html = '';
-      let isPrevBreak = false;
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i];
-        const isBreak = /(\s{2,}|\\)$/.test(line);
-        const stripped = isBreak ? line.replace(/(\s{2,}|\\)$/, '') : line;
-        const rendered = this.renderInline(stripped);
-        if (i === 0) {
-          html += rendered;
-        } else {
-          html += (isPrevBreak ? '' : ' ') + rendered;
-        }
-        if (isBreak) {
-          html += '<br/>';
-        }
-        isPrevBreak = isBreak;
-      }
-      return `<p class="luogu-p">${html}</p>`;
+      return `<p class="luogu-p">${this.renderInlineSourceLines(lines, sourceLines)}</p>`;
     }
 
     // Render Inline elements (Emphasis, Code, Links, Images, Bilibili, Escapes)

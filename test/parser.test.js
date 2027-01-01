@@ -995,3 +995,51 @@ test('display math does not trigger a period on the preceding paragraph', () => 
   assert.equal(linter.formatSpacing('普通句子\n\n另一段。'), '普通句子。\n\n另一段。');
   assert.ok(linter.lint('普通句子\n\n另一段。').issues.some(i => i.rule === 'missing-end-period' && i.line === 1));
 });
+
+test('source rows survive removed definitions and collapsed math', () => {
+  const src = '[ref]: https://example.com\n$$\na\nb\n$$\n\n# H\n\nafter';
+  const html = render(src);
+  assert.match(html, /<div data-src-line="1" class="luogu-math-block-wrap"/);
+  assert.match(html, /<h1 data-src-line="6"[^>]*>H<\/h1>/);
+  assert.match(html, /<p data-src-line="8"[^>]*>after<\/p>/);
+});
+
+test('code, table, and multiline paragraph rows expose fine scroll anchors', () => {
+  const src = [
+    '# T', '', 'first', 'second', '',
+    '```js', 'a', 'b', '```', '',
+    '| H |', '| - |', '| x |',
+  ].join('\n');
+  const html = render(src);
+  assert.match(html, /data-scroll-src-line="2">first/);
+  assert.match(html, /data-scroll-src-line="3">second/);
+  assert.match(html, /class="code-line" data-scroll-src-line="6"/);
+  assert.match(html, /class="code-line" data-scroll-src-line="7"/);
+  assert.match(html, /<tr data-scroll-src-line="10">/);
+  assert.match(html, /<tr data-scroll-src-line="12">/);
+});
+
+test('collapsed-token spans do not leak into the next render', () => {
+  const p = loadParser();
+  p.render('$$\na\nb\nc\n$$\n\n# A');
+  const html = p.render('$$\nx\n$$\n\n# B');
+  assert.match(html, /<h1 data-src-line="4"[^>]*>B<\/h1>/);
+});
+
+test('block math in a prose paragraph is not wrapped in an inline anchor span', () => {
+  const html = render('before\n$$\na\nb\n$$\nafter');
+  assert.doesNotMatch(html, /<span data-scroll-src-line="\d+"><div/);
+  assert.match(html, />before <div class="luogu-math-display">/);
+});
+
+test('code block trailing blank lines keep the legacy rendered line count', () => {
+  const html = render('```\na\n\n```');
+  assert.equal((html.match(/class="code-line"/g) || []).length, 1);
+  assert.match(html, /class="code-line" data-scroll-src-line="1"/);
+});
+
+test('multiline task items drop the marker without dropping continuation text', () => {
+  const html = render('- [ ] first\n  continuation\n- [x] second');
+  assert.match(html, /<span class="luogu-task-text">first\ncontinuation<\/span>/);
+  assert.doesNotMatch(html, /luogu-task-text">\[ \]/);
+});

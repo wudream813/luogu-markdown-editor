@@ -77,6 +77,9 @@ const safeStorage = {
       this.currentTheme = 'luogu';
       this.editorFontSize = storedFontSize('luogu_editor_font_size', EDITOR_FONT_SIZES, 15);
       this.previewFontSize = storedFontSize('luogu_preview_font_size', PREVIEW_FONT_SIZES, 16);
+      this._contentZoom = 100;
+      this._contentZoomPending = null;
+      this._contentZoomRaf = 0;
       this._latexCompletionContext = null;
       this._latexCompletionItems = [];
       this._latexCompletionIndex = 0;
@@ -213,6 +216,16 @@ const safeStorage = {
 
     bindEvents() {
       bindActionDelegation();
+      // Ctrl+wheel over the document zooms only its content. Elsewhere the browser's
+      // normal page zoom remains untouched.
+      document.addEventListener('wheel', (e) => {
+        if (!e.ctrlKey || !e.deltaY || !e.target || !e.target.closest) return;
+        const origin = e.target.closest('.editor-wrapper, #previewContent');
+        if (!origin) return;
+        if (!origin.contains(this.textarea) && origin !== this.previewEl) return;
+        e.preventDefault();
+        this.queueContentZoom(e.deltaY < 0 ? 10 : -10);
+      }, { capture: true, passive: false });
       // 设置页按 Esc 关掉。别的弹窗没这个待遇：它们大多是"再点一下就去做事"的插入
       // 面板，而设置页是用户会停留、改完就想走的地方。
       document.addEventListener('keydown', (e) => {
@@ -251,6 +264,9 @@ const safeStorage = {
 
       // Synchronized scrolling
       this.textarea.addEventListener('scroll', () => {
+        if (this.workspace && typeof this.workspace.updateOutlineActive === 'function') {
+          this.workspace.updateOutlineActive();
+        }
         // The gutter must follow even our own writes, so update it before bailing out.
         this.updateGutterScroll();
         // The highlight layer is a separate element, so it has to be scrolled in
@@ -306,6 +322,13 @@ const safeStorage = {
       this.textarea.addEventListener('click', () => this.refreshLatexAssist());
       this.textarea.addEventListener('select', () => this.refreshLatexAssist());
       this.textarea.addEventListener('focus', () => this.refreshLatexAssist());
+      ['keyup', 'click', 'select'].forEach((eventName) => {
+        this.textarea.addEventListener(eventName, () => {
+          if (this.workspace && typeof this.workspace.updateOutlineActive === 'function') {
+            this.workspace.updateOutlineActive();
+          }
+        });
+      });
       this.textarea.addEventListener('blur', () => {
         this.hideLatexCompletion();
         this._latexBracketPair = null;
@@ -655,27 +678,32 @@ const safeStorage = {
       const key = `${this._renderSeq || 0}\u0000${this.previewEl.scrollHeight}\u0000${this.previewEl.clientWidth}`;
       if (this._anchorsKey === key && this._anchors) return this._anchors;
 
-      const nodes = this.previewEl.querySelectorAll('[data-src-line]');
       const baseTop = this.previewEl.getBoundingClientRect().top - this.previewEl.scrollTop;
       const anchors = [];
-      nodes.forEach((el) => {
-        const line = parseInt(el.getAttribute('data-src-line'), 10);
+      // A closed details can still report a rectangle for its hidden body in some
+      // WebView versions. Walk the ancestors so only painted content contributes.
+      const isVisible = (el) => {
+        for (let child = el, parent = el.parentElement;
+          parent && parent !== this.previewEl; child = parent, parent = parent.parentElement) {
+          if (parent.tagName === 'DETAILS' && !parent.open
+            && (child.tagName !== 'SUMMARY' || parent.querySelector(':scope > summary') !== child)) {
+            return false;
+          }
+        }
+        return el.offsetParent !== null;
+      };
+      this.previewEl.querySelectorAll('[data-src-line], [data-scroll-src-line]').forEach((el) => {
+        if (!isVisible(el)) return;
+        const line = parseInt(el.getAttribute('data-scroll-src-line')
+          ?? el.getAttribute('data-src-line'), 10);
         if (!Number.isFinite(line)) return;
-
-        // Content inside a COLLAPSED <details> has no box of its own. It used to be
-        // skipped outright, which left a hole in the anchor list: every hidden line
-        // got linearly smeared across the gap between the anchors on either side, so
-        // scrolling a 13-line collapsed body moved the preview by ~6px and then made
-        // it lurch. Map such lines onto their nearest visible ancestor instead — the
-        // callout box that actually represents them — so the preview parks on that box
-        // for as long as the editor is inside it.
-        // Content inside a COLLAPSED <details> has no box of its own, so it cannot
-        // contribute a position. Drop it here; the span handling below covers those
-        // lines using the callout box itself.
-        if (el.offsetParent === null && el !== this.previewEl) return;
         const top = el.getBoundingClientRect().top - baseTop;
         const prev = anchors[anchors.length - 1];
-        if (prev && prev.line === line) return;
+        if (prev && prev.line === line) {
+          // Prefer the painted inline/code/table row over its containing block.
+          if (el.hasAttribute('data-scroll-src-line')) prev.top = top;
+          return;
+        }
         anchors.push({ line, top });
       });
 
@@ -688,7 +716,7 @@ const safeStorage = {
       // travels through it, then resumes cleanly.
       this.previewEl.querySelectorAll('details.luogu-callout[data-src-end-line]').forEach((d) => {
         if (d.hasAttribute('open')) return;              // expanded: real boxes exist
-        if (d.offsetParent === null) return;             // itself hidden (nested)
+        if (!isVisible(d)) return;                       // itself hidden (nested)
         const endLine = parseInt(d.getAttribute('data-src-end-line'), 10);
         if (!Number.isFinite(endLine)) return;
         const r = d.getBoundingClientRect();
@@ -916,6 +944,78 @@ const safeStorage = {
           this.updateGutterScroll();
         }
       }
+    }
+
+    caretSourcePosition(text, position) {
+      const caret = Math.max(0, Math.min(text.length,
+        Number.isFinite(position) ? position : 0));
+      return (text.slice(0, caret).match(/\n/g) || []).length;
+    }
+
+    // Outline navigation: put the caret on the requested source row, then let the
+    // existing anchor mapper bring the preview along when split sync is enabled.
+    jumpToSourceLine(line, headingId = null) {
+      if (!this.textarea || !Number.isFinite(line)) return false;
+      // Typora keeps the canonical source in the hidden textarea while a block is
+      // open. Commit it before reading the source or measuring any anchors.
+      if (this.currentMode === 'typora' && this.typora && this.typora.openBlock) {
+        this.typora.commit();
+      }
+      if (headingId && this.previewEl) {
+        const heading = document.getElementById(headingId);
+        if (heading && this.previewEl.contains(heading)) {
+          const currentLine = Number(heading.getAttribute('data-src-line'));
+          if (Number.isFinite(currentLine)) line = currentLine;
+        }
+      }
+      const text = this.textarea.value;
+      const targetLine = Math.max(0, Math.min(
+        (text.match(/\n/g) || []).length, Math.floor(line),
+      ));
+      let position = 0;
+      for (let current = 0; current < targetLine; current++) {
+        const next = text.indexOf('\n', position);
+        if (next < 0) break;
+        position = next + 1;
+      }
+      if (this.currentMode !== 'preview-only' && this.currentMode !== 'typora') {
+        this.textarea.focus();
+      }
+      this.textarea.setSelectionRange(position, position);
+
+      const singlePane = this.currentMode === 'preview-only' || this.currentMode === 'typora';
+      if (!singlePane) {
+        const tops = this.measureLineTops();
+        const padTop = parseFloat(window.getComputedStyle(this.textarea).paddingTop) || 0;
+        const targetTop = padTop + (tops[targetLine] || 0);
+        const max = Math.max(0, this.textarea.scrollHeight - this.textarea.clientHeight);
+        if (this.textarea.clientHeight
+          && (targetTop < this.textarea.scrollTop
+            || targetTop > this.textarea.scrollTop + this.textarea.clientHeight)) {
+          this.setScrollTop(this.textarea,
+            Math.max(0, Math.min(max, targetTop - this.textarea.clientHeight / 3)));
+          this.updateGutterScroll();
+        }
+      }
+
+      if (this.currentMode === 'split' && this.scrollSyncEnabled) {
+        this.applySyncScroll('editor');
+      } else if (singlePane) {
+        // In a single-pane reading mode the source textarea has no usable viewport.
+        // Scroll the rendered anchor directly instead of measuring a hidden editor.
+        const anchors = this.buildScrollAnchors();
+        if (anchors.length) {
+          const previewTop = this.previewTopForLine(anchors, targetLine, 0);
+          const previewMax = Math.max(0, this.previewEl.scrollHeight - this.previewEl.clientHeight);
+          if (previewTop !== null) {
+            this.setScrollTop(this.previewEl, Math.max(0, Math.min(previewMax, previewTop)));
+          }
+        }
+      }
+      if (this.workspace && typeof this.workspace.updateOutlineActive === 'function') {
+        this.workspace.updateOutlineActive();
+      }
+      return true;
     }
 
     // Pixel offset in the textarea -> fractional line index.
@@ -1660,6 +1760,9 @@ const safeStorage = {
       this.updateLineNumbers();
 
       this.updateStats(markdown);
+      if (this.workspace && typeof this.workspace.renderOutline === 'function') {
+        this.workspace.renderOutline();
+      }
     }
 
     // The full document. Kept as a method (rather than reading textarea.value at every
@@ -2431,8 +2534,76 @@ const safeStorage = {
       }
     }
 
+    queueContentZoom(step) {
+      const current = this._contentZoomPending ?? this._contentZoom ?? 100;
+      const next = Math.max(70, Math.min(200, current + step));
+      if (next === current) return;
+      this._contentZoomPending = next;
+      if (this._contentZoomRaf) return;
+      const raf = global.requestAnimationFrame
+        ? (fn) => global.requestAnimationFrame(fn)
+        : (fn) => global.setTimeout(fn, 0);
+      this._contentZoomRaf = raf(() => {
+        this._contentZoomRaf = 0;
+        const percent = this._contentZoomPending;
+        this._contentZoomPending = null;
+        if (Number.isFinite(percent)) this.setContentZoom(percent);
+      });
+    }
+
+    // Remember each pane's visible fraction independently. Fine-grained source
+    // anchors are useful for navigation, but two panes have different geometry;
+    // mapping both through one another can overwrite the reader's position.
+    contentZoomBookmark(el) {
+      if (!el || !el.clientHeight) return null;
+      const top = el.scrollTop;
+      const max = Math.max(0, el.scrollHeight - el.clientHeight);
+      if (top <= 0) return { edge: 'start' };
+      if (top >= max - 0.5) return { edge: 'end' };
+      return { ratio: max > 0 ? top / max : 0 };
+    }
+
+    restoreContentZoomScroll(el, bookmark) {
+      if (!el || !bookmark || !el.clientHeight) return;
+      const max = Math.max(0, el.scrollHeight - el.clientHeight);
+      let target = max * (bookmark.ratio || 0);
+      if (bookmark.edge === 'start') target = 0;
+      else if (bookmark.edge === 'end') target = max;
+      this.setScrollTop(el, Math.max(0, Math.min(max, target)));
+      this.markProgrammaticScroll(el, el.scrollTop);
+    }
+
+    setContentZoom(percent) {
+      const workspace = document.getElementById('mainWorkspace');
+      const value = Number(percent);
+      if (!workspace || !this.textarea || !this.previewEl || !Number.isFinite(value)) return false;
+      const next = Math.max(70, Math.min(200, Math.round(value)));
+      if (next === this._contentZoom) return false;
+      const split = this.currentMode === 'split';
+      const editor = this.contentZoomBookmark(this.textarea);
+      const preview = this.contentZoomBookmark(this.previewEl);
+      if (this._syncRaf && global.cancelAnimationFrame) global.cancelAnimationFrame(this._syncRaf);
+      this._syncRaf = 0;
+      this._pendingSyncSource = null;
+
+      this._contentZoom = next;
+      workspace.style.setProperty('--luogu-content-scale', String(next / 100));
+      this._lineTopsKey = this._anchorsKey = this._scrollPairCache = null;
+      if (split) {
+        this._contentZoomNeedsSplitMeasure = false;
+        this.syncEditorTailPadding();
+      } else {
+        this._contentZoomNeedsSplitMeasure = true;
+      }
+      this.restoreContentZoomScroll(this.textarea, editor);
+      this.restoreContentZoomScroll(this.previewEl, preview);
+      if (this.textarea.clientHeight) this.updateLineNumbers();
+      return true;
+    }
+
     // View Mode Switcher
     setViewMode(mode, restore) {
+      const previousMode = this.currentMode;
       // Leaving Typora mode must flush any block still open for editing, otherwise
       // the in-progress text is discarded when the pane is hidden.
       if (this.currentMode === 'typora' && mode !== 'typora' && this.typora) {
@@ -2451,6 +2622,15 @@ const safeStorage = {
       if (mode === 'typora' && this.typora) this.typora.enable();
       // 只剩一栏时把拖动留下的内联宽度清掉，让这一栏铺满（CSS 里也有 !important 兜底）。
       if (typeof this.applySplitFlex === 'function') this.applySplitFlex(mode);
+      if (mode === 'split' && this._contentZoomNeedsSplitMeasure) {
+        this._contentZoomNeedsSplitMeasure = false;
+        this._lineTopsKey = this._anchorsKey = this._scrollPairCache = null;
+        this.syncEditorTailPadding();
+        this.updateLineNumbers();
+        if (this.scrollSyncEnabled) {
+          this.syncScroll(previousMode === 'editor-only' ? 'editor' : 'preview');
+        }
+      }
 
       // Update button active states
       document.querySelectorAll('.view-mode-btn').forEach(btn => {
